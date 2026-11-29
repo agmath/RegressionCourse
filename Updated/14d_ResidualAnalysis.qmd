@@ -1,0 +1,1674 @@
+---
+title: "Residual Analysis and Model Improvements"
+author: Dr. Gilbert
+format: 
+  revealjs:
+    smaller: true
+date: today
+date-format: long
+theme: serif
+incremental: true
+---
+
+```{r global-options, include=FALSE}
+library(tidyverse)
+library(tidymodels)
+library(palmerpenguins)
+library(patchwork)
+library(kableExtra)
+tidymodels_prefer()
+
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+
+# Two penguins are missing all of their measurements -- we set them aside
+penguins <- palmerpenguins::penguins |>
+  mutate(flipper_length_mm = as.numeric(flipper_length_mm),
+         body_mass_g = as.numeric(body_mass_g)) |>
+  drop_na(body_mass_g, flipper_length_mm, bill_length_mm, bill_depth_mm, year)
+
+ems <- read_csv("https://raw.githubusercontent.com/agmath/RegressionCourse/refs/heads/main/Updated/ems_response_times.csv")
+
+options(kable_styling_bootstrap_options = c("hover", "striped"))
+options(knitr.kable.NA = "--")
+options(scipen = 999)
+
+# ---- Helpers for formatting model output compactly on slides ----
+fmt_p <- function(p){
+  ifelse(is.na(p), "--", ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p)))
+}
+
+show_glance <- function(fit, size = 14){
+  fit |>
+    glance() |>
+    select(r.squared, adj.r.squared, sigma, statistic, p.value, df.residual, nobs) |>
+    mutate(p.value = fmt_p(p.value)) |>
+    kable(digits = 3) |>
+    kable_styling(font_size = size)
+}
+
+show_tidy <- function(fit, size = 15, conf.int = FALSE){
+  fit |>
+    tidy(conf.int = conf.int) |>
+    mutate(p.value = fmt_p(p.value)) |>
+    kable(digits = 3) |>
+    kable_styling(font_size = size)
+}
+
+# ---- Helpers for building residual plots ----
+resid_scatter <- function(aug, var, label){
+  aug |>
+    ggplot(aes(x = .data[[var]], y = .resid)) +
+    geom_point(alpha = 0.6) +
+    geom_hline(yintercept = 0, 
+               color = "red", 
+               linetype = "dashed", 
+               linewidth = 1) +
+    geom_smooth(se = TRUE, linewidth = 1) +
+    labs(title = paste("Residuals vs.", label),
+         x = label,
+         y = "Residual")
+}
+
+resid_panels <- function(fit, data, predictors = character(0), 
+                         include_qq = TRUE, max_n = Inf, ncol = 3){
+  aug <- fit |>
+    augment(data)
+  
+  if(nrow(aug) > max_n){
+    aug <- withr::with_seed(1, aug |> slice_sample(n = max_n))
+  }
+  
+  p_hist <- aug |>
+    ggplot(aes(x = .resid)) +
+    geom_histogram(aes(y = after_stat(density)),
+                   color = "white", fill = "purple", alpha = 0.75, bins = 30) +
+    geom_density(fill = "purple", alpha = 0.3) +
+    labs(title = "Distribution of Residuals", x = "Residual", y = "Density")
+  
+  p_qq <- aug |>
+    ggplot(aes(sample = .resid)) +
+    stat_qq() +
+    stat_qq_line(color = "red", linewidth = 1) +
+    labs(title = "Normal Q-Q Plot", x = "Theoretical Quantile", y = "Residual")
+  
+  panels <- list(p_hist)
+  if(include_qq){
+    panels <- c(panels, list(p_qq))
+  }
+  panels <- c(panels, 
+              list(resid_scatter(aug, ".pred", "Fitted Values")),
+              map(predictors, \(v) resid_scatter(aug, v, v)))
+  
+  wrap_plots(panels, ncol = ncol) & theme(plot.title = element_text(size = 12))
+}
+
+#Set ggplot base theme
+theme_set(theme_bw(base_size = 14))
+```
+
+```{css}
+code.sourceCode {
+  font-size: 1.3em;
+  /* or try font-size: xx-large; */
+}
+
+a {
+  color: purple;
+}
+
+a:link {
+  color: purple;
+}
+
+a:visited {
+  color: purple;
+}
+```
+
+## The Highlights
+
+<div style="font-size:18pt">
+
++ What can residual plots tell us about how to *improve* a model?
+
+  + Which patterns should we look for, and what does each one suggest? (with a toy data set where we know the truth)
+
+::::{.columns}
+
+:::{.column width="50%"}
+
++ The Statistical Learning Setting
+
+  + How do we fix skewed residuals and curved relationships?
+  + How do transformations change the way we interpret a model?
+  + Is a fix always worth its cost?
+
+:::
+
+:::{.column width="50%"}
+
++ The Machine Learning Setting
+
+  + Do we diagnose with training data or validation data?
+  + How do we judge whether a change actually helped?
+  + What happens to our prediction intervals?
+  + Does the "best" model depend on the goal?
+
+:::
+
+::::
+
+</div>
+
+## Residual Analysis: Our Diagnostic Toolkit
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+A *residual* is a prediction error: $e_i = y_i - \hat{y}_i$. If our model has captured the systematic structure in the data, then the residuals should look like **patternless noise**. Anything left over in the residuals is information that our model missed.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+tribble(
+  ~Plot, ~`What It Checks`, ~`If We See a Problem...`, ~`A Common Remedy`,
+  "Histogram or Q-Q plot of residuals", "Normality", "Skew or heavy tails", "Transform the response; look for outliers",
+  "Residuals vs. fitted values", "Linearity and constant variance", "A curve (missed curvature) or a fan (variance changes with the fitted value)", "Transform the response; add curvature terms",
+  "Residuals vs. each predictor *in* the model", "Linearity in that predictor", "A curve or a wave", "Transform that predictor; add polynomial or other terms",
+  "Residuals vs. predictors *not* in the model", "Omitted variables", "A trend", "Add the variable to the model",
+  "Residuals vs. observation order (or time)", "Independence", "Long runs above and below zero", "Models designed for dependent data"
+) |>
+  kable() |>
+  kable_styling(font_size = 15)
+```
+
+:::
+
+:::{.fragment}
+
+Today, we'll learn to *read* these plots, *act* on what they tell us, and *verify* that our changes actually helped.
+
+:::
+
+</div>
+
+## A Plot to Avoid
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+You may be tempted to plot the residuals against the *observed response*. Let's see what that plot looks like for a model that is perfectly fine.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3
+#| fig.width: 10
+
+set.seed(2026)
+avoid_df <- tibble(
+  x = runif(100, 0, 10),
+  y = 3 + 2*x + rnorm(100, 0, 3)
+)
+
+avoid_fit <- lm(y ~ x, data = avoid_df)
+avoid_aug <- avoid_fit |> augment()
+
+p_good <- avoid_aug |>
+  ggplot(aes(x = .fitted, y = .resid)) +
+  geom_point() +
+  geom_hline(yintercept = 0, color = "red", linetype = "dashed", linewidth = 1.5) +
+  labs(title = "Residuals vs. Fitted Values", x = "Fitted Value", y = "Residual")
+
+p_bad <- avoid_aug |>
+  ggplot(aes(x = y, y = .resid)) +
+  geom_point() +
+  geom_hline(yintercept = 0, color = "red", linetype = "dashed", linewidth = 1.5) +
+  labs(title = "Residuals vs. Observed Response", x = "Observed Response", y = "Residual")
+
+p_good | p_bad
+```
+
+:::
+
+:::{.fragment}
+
+The second plot shows a clear upward trend, even though nothing is wrong with the model! That's because every observed response is its fitted value *plus* its residual -- observations with large positive residuals will *necessarily* have larger responses. The correlation between the residuals and the observed response is about `r round(cor(avoid_aug$y, avoid_aug$.resid), 2)`, which is exactly $\sqrt{1 - R^2}$ (`r round(sqrt(1 - summary(avoid_fit)$r.squared), 2)`), and it will always be positive.
+
+:::
+
+:::{.fragment}
+
+**Takeaway:** Don't plot residuals against the response. An association there is built in, so it can't tell us anything about our model.
+
+:::
+
+</div>
+
+## Learning to Read Residual Plots: A Toy Data Set
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+To practice, we'll use a *simulated* data set. Because we're the ones generating the data, we'll know the true structure -- and we can see whether residual analysis leads us to it!
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+set.seed(123)
+
+nobs <- 100
+my_data <- tibble(
+  x1 = runif(nobs, -2, 2),
+  x2 = rnorm(nobs, 0, 1),
+  x3 = runif(nobs, 0, 2*pi),
+  y = exp(0.5*x1 + 0.4*x2^2 - 0.6*sin(x3) + rnorm(nobs, 0, 0.3))
+)
+```
+
+:::
+
+:::{.fragment}
+
+Can you see what kinds of associations there are between `x1`, `x2`, and `x3` and the response variable `y`? We'll treat this as our *training* data.
+
+:::
+
+:::{.fragment}
+
+**Playing Along:** Open a new Quarto notebook, copy the contents of [this shell document](LINK-TO-SHELL-DOCUMENT-GOES-HERE) (it includes a helper function, `resid_panels()`, for creating residual plots), and run the first few code chunks.
+
+:::
+
+</div>
+
+## Plotting the Data
+
+<div style="font-size:15pt">
+
+::::{.columns}
+
+:::{.column width="40%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+p1 <- my_data |>
+  ggplot(aes(x = x1, y = y)) + 
+  geom_point(alpha = 0.75)
+
+p2 <- my_data |>
+  ggplot(aes(x = x2, y = y)) + 
+  geom_point(alpha = 0.75)
+
+p3 <- my_data |>
+  ggplot(aes(x = x3, y = y)) + 
+  geom_point(alpha = 0.75)
+
+(p1 + p2) / p3
+```
+
+:::
+
+:::
+
+:::{.column width="60%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 5
+#| fig.width: 8
+
+p1 <- my_data |>
+  ggplot(aes(x = x1, y = y)) + 
+  geom_point(alpha = 0.75)
+
+p2 <- my_data |>
+  ggplot(aes(x = x2, y = y)) + 
+  geom_point(alpha = 0.75)
+
+p3 <- my_data |>
+  ggplot(aes(x = x3, y = y)) + 
+  geom_point(alpha = 0.75)
+
+(p1 + p2) / p3
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+There are associations here, but none of them look like straight lines. Let's see what happens if we fit a straight-line (linear) model anyway.
+
+:::
+
+</div>
+
+## A First Model
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Given what we've learned about multiple linear regression, a natural first model is:
+
+$$\mathbb{E}\left[y\right] = \beta_0 + \beta_1 x_1 + \beta_2 x_2 + \beta_3 x_3$$
+
+:::
+
+::::{.columns}
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+
+toy_rec <- recipe(y ~ x1 + x2 + x3, 
+                  data = my_data)
+
+toy_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(toy_rec)
+
+toy_fit <- toy_wf |>
+  fit(my_data)
+```
+
+:::
+
+:::
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+<center>**Global Test for Model Utility**</center>
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_glance(toy_fit, size = 14)
+```
+
+:::
+
+:::{.fragment}
+
+<center>**Term-Based Tests**</center>
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(toy_fit, size = 14)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+Before we decide to reduce this model by removing insignificant predictors, let's ask: *what does it mean* that a predictor is not statistically significant?
+
+:::
+
+:::{.fragment}
+
+It means we don't have evidence of a ***linear*** association between that predictor and the response, *given the other terms*. It does **not** mean that there's no relationship. Before we remove anything, let's look at the residuals.
+
+:::
+
+</div>
+
+## Residuals for the First Model
+
+<div style="font-size:15pt">
+
+::::{.columns}
+
+:::{.column width="35%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+toy_aug <- toy_fit |>
+  augment(my_data)
+
+toy_aug |>
+  ggplot() + 
+  geom_point(aes(x = x1, y = .resid)) +
+  geom_hline(yintercept = 0, 
+             color = "red",
+             linetype = "dashed") +
+  geom_smooth(aes(x = x1, y = .resid), 
+              se = TRUE )
+```
+
+:::
+
+:::{.fragment}
+
+*(We've wrapped this kind of code in the `resid_panels()` convenience function so we can make all of the plots at once.)*
+
+:::
+
+:::
+
+:::{.column width="65%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 5.5
+#| fig.width: 11
+
+resid_panels(toy_fit, my_data, c("x1", "x2", "x3"))
+```
+
+:::
+
+:::
+
+::::
+
+::::{.columns}
+
+:::{.column width="60%"}
+
+:::{.fragment}
+
+To use `resid_panels()`, pass your fitted model, your data, and a list of predictor variables included.
+
+:::
+
+:::
+
+:::{.column width="40%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+resid_panels(
+  toy_fit, 
+  my_data,
+  c("x1", "x2", "x3")
+)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+There is quite a bit of *badness* here. The distribution of the residuals is skewed rather than bell-shaped, and there are patterns in the plots of residuals against our predictors. These patterns can appear even for terms that the tests labeled as not significant. We'll address the problems in order.
+
+:::
+
+</div>
+
+## Fix 1: Transform the Response
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Because the residuals are skewed, let's try predicting `log(y)` instead of `y`. This is a common technique for dealing with a skewed response variable.
+
+:::
+
+::::{.columns}
+
+:::{.column width="40%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+my_data <- my_data |>
+  mutate(log_y = log(y))
+
+toy_log_rec <- recipe(log_y ~ x1 + x2 + x3, 
+                      data = my_data)
+
+toy_log_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(toy_log_rec)
+
+toy_log_fit <- toy_log_wf |>
+  fit(my_data)
+```
+
+:::
+
+:::
+
+:::{.column width="60%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 5.5
+#| fig.width: 11
+
+resid_panels(toy_log_fit, my_data, c("x1", "x2", "x3"))
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**What have we fixed?** The residuals now look much closer to normal, and the pattern against `x1` has gone away. But associations between the residuals and both `x2` and `x3` still seem to exist.
+
+:::
+
+</div>
+
+## Fix 2: Transform the Predictors
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+The remaining patterns suggest that `x2` and `x3` are related to the response in ways that aren't straight lines. We can address this by transforming those predictors -- a curve for `x2`, and a sine wave for `x3`. We'll talk about *how* this works later in the course. For now, inspect the code and run it.
+
+:::
+
+::::{.columns}
+
+:::{.column width="42%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+toy_fix_rec <- recipe(log_y ~ x1 + x2 + x3, 
+                      data = my_data) |>
+  step_poly(x2, degree = 2, 
+            options = list(raw = TRUE)) |>
+  step_mutate(x3 = sin(x3))
+
+toy_fix_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(toy_fix_rec)
+
+toy_fix_fit <- toy_fix_wf |>
+  fit(my_data)
+```
+
+:::
+
+:::
+
+:::{.column width="58%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 5.5
+#| fig.width: 11
+
+resid_panels(toy_fix_fit, my_data, c("x1", "x2", "x3"))
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**What have we fixed this time?** The residuals now look like patternless, roughly bell-shaped noise. We've found a model that captures the structure in the data.
+
+:::
+
+</div>
+
+## Assessing the Improved Model
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Our new model form is:
+
+$$\mathbb{E}\left[\log\left(y\right)\right] = \beta_0 + \beta_1 x_1 + \beta_2 x_2 + \beta_3 x_2^2 + \beta_4\sin\left(x_3\right)$$
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+<center>**Global Test for Model Utility**</center>
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_glance(toy_fix_fit, size = 14)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+<center>**Term-Based Tests**</center>
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(toy_fix_fit, size = 14)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+Because the data are simulated, we can check our work. The data were generated with a true model of $\log(y) = 0.5x_1 + 0.4x_2^2 - 0.6\sin(x_3) + \text{noise}$. Here is how our estimates compare:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+truth <- tibble(
+  term = c("(Intercept)", "x1", "x2_poly_1", "x2_poly_2", "x3"),
+  `True Value` = c(0, 0.5, 0, 0.4, -0.6)
+)
+
+toy_fix_fit |>
+  tidy(conf.int = TRUE) |>
+  select(term, estimate, conf.low, conf.high) |>
+  left_join(truth, by = "term") |>
+  mutate(`Interval Contains Truth?` = if_else(
+    conf.low <= `True Value` & `True Value` <= conf.high, "Yes", "No")) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 15)
+```
+
+:::
+
+:::{.fragment}
+
+Residual analysis led us from a poor model to one that recovers the structure of the data. Our estimates should land near the truth, and our 95% intervals capture it most of the time.
+
+:::
+
+</div>
+
+## Interpretation Changes with Transformations
+
+<div style="font-size:16pt">
+
+```{r}
+#| include: false
+
+toy_fix_coefs <- toy_fix_fit |>
+  tidy() |>
+  select(term, estimate) |>
+  deframe()
+```
+
+:::{.fragment}
+
+Our improved model fits better, but it no longer says what a *straight-line* model says. We have to adjust how we interpret it.
+
+:::
+
+:::{.fragment}
+
+**A log-transformed response:** The model predicts $\log(y)$, so effects become *multiplicative*. Holding the other terms fixed, a one-unit increase in $x_1$ is associated with multiplying the (typical) response by $e^{\beta_1} \approx$ `r round(exp(toy_fix_coefs["x1"]), 2)` -- an increase of about `r round(100 * (exp(toy_fix_coefs["x1"]) - 1))`%.
+
+:::
+
+:::{.fragment}
+
+**Polynomial terms:** The coefficients on $x_2$ and $x_2^2$ can't be interpreted separately. As $x_2$ changes, so does $x_2^2$, so the effect of $x_2$ *depends on where $x_2$ is*. We interpret the *curve* (using predictions or a plot) rather than the individual coefficients.
+
+:::
+
+:::{.fragment}
+
+**Other transformations:** The coefficient on $\sin(x_3)$ describes the effect of $\sin(x_3)$, not of $x_3$ itself.
+
+:::
+
+:::{.fragment}
+
+**Comparing models:** The original model predicted $y$ and the improved model predicts $\log(y)$. Metrics like $R^2$ and `sigma` live on different scales, so we can't compare them directly. A fair comparison puts predictions back on the original scale and judges them on data the model hasn't seen -- something we'll do in the machine learning setting.
+
+:::
+
+:::{.fragment}
+
+**Every fix has a cost.** Better residuals can mean harder interpretation. We should always ask whether the improvement is worth it.
+
+:::
+
+</div>
+
+## Statistical Learning Reminders
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+We've defined the statistical learning setting to be one where we come to our modeling scenarios with a pre-determined model form and our primary goal is *inference* (interpretation).
+
+:::
+
+:::{.fragment}
+
+Let's return to the penguins and the model we landed on after model reduction, using flipper length and year to explain body mass.
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+pen_rec <- recipe(
+  body_mass_g ~ flipper_length_mm + year,
+  data = penguins)
+
+pen_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(pen_rec)
+
+pen_fit <- pen_wf |>
+  fit(penguins)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(pen_fit, size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+When we validated the assumptions for this model, we noted a *gentle U-shape* in the residual plots, and decided it was a modest concern. Now that we know how to act on residual patterns, let's take a closer look.
+
+:::
+
+</div>
+
+## Residuals for Our Penguin Model
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.5
+#| fig.width: 12
+
+resid_panels(pen_fit, penguins, c("flipper_length_mm", "year"), ncol = 3)
+```
+
+:::
+
+:::{.fragment}
+
+The residuals are positive for the smallest and largest fitted values and negative in the middle, and the same shape shows up against flipper length. That is the signature of a missing *curvature* term: the relationship between flipper length and body mass may bend slightly.
+
+:::
+
+:::{.fragment}
+
+The residual plot against `year` shows us that we're almost surely using the `year` variable incorrectly in our model -- there are only three distinct observed years in our data set.
+
+:::
+
+:::{.fragment}
+
+The distribution of the residuals is approximately normal, with perhaps a slight right skew, so there is no need to transform the response.
+
+:::
+
+:::{.fragment}
+
+Let's add a squared flipper length term and see what happens.
+
+:::
+
+</div>
+
+## Adding Curvature
+
+<div style="font-size:15pt">
+
+::::{.columns}
+
+:::{.column width="40%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+pen_quad_rec <- recipe(
+  body_mass_g ~ flipper_length_mm + year,
+  data = penguins) |>
+  step_poly(flipper_length_mm, degree = 2,
+            options = list(raw = TRUE))
+
+pen_quad_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(pen_quad_rec)
+
+pen_quad_fit <- pen_quad_wf |>
+  fit(penguins)
+```
+
+:::
+
+:::
+
+:::{.column width="60%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.5
+#| fig.width: 9
+
+resid_panels(pen_quad_fit, penguins, c("flipper_length_mm", "year"), 
+             include_qq = FALSE, ncol = 2)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+The curve in the residuals has largely disappeared. Both models predict the same response (body mass, in grams), so we can compare them directly:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+bind_rows(
+  pen_fit |> glance() |> mutate(Model = "Linear in flipper length"),
+  pen_quad_fit |> glance() |> mutate(Model = "Quadratic in flipper length")
+) |>
+  select(Model, adj.r.squared, sigma) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+</div>
+
+## Was It Worth It?
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+quad_coefs <- pen_quad_fit |>
+  tidy() |>
+  select(term, estimate) |>
+  deframe()
+
+slope_at <- function(f){
+  unname(quad_coefs["flipper_length_mm_poly_1"] + 
+           2*quad_coefs["flipper_length_mm_poly_2"]*f)
+}
+```
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(pen_quad_fit, size = 16)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+**The Gain:** The squared term is statistically significant, the residual patterns are gone, and `sigma` fell from `r round(glance(pen_fit)$sigma, 1)` to `r round(glance(pen_quad_fit)$sigma, 1)` grams. The adjusted R-squared rose from `r round(100 * glance(pen_fit)$adj.r.squared, 1)`% to `r round(100 * glance(pen_quad_fit)$adj.r.squared, 1)`%. That is a real, but *modest*, improvement.
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**The Cost:** Flipper length now has two coefficients, and neither can be interpreted alone. The slope depends on where we are: an additional millimeter of flipper length is associated with about `r round(slope_at(180))`g more body mass for a penguin with 180mm flippers, but about `r round(slope_at(220))`g more for a penguin with 220mm flippers (holding year fixed).
+
+:::
+
+:::{.fragment}
+
+**A Statistical Learning Caution:** We came to this analysis intending to test linear associations, and we modified our model *after* looking at the data. That's reasonable when diagnostics call for it, but we should be transparent about it, and understand that p-values and intervals from a data-driven model are somewhat *optimistic*.
+
+:::
+
+:::{.fragment}
+
+So... is it worth it? That depends on our goals. If we mostly want a simple, communicable "per millimeter" story, the linear model may be preferable. If fit matters more, the curved model is better. What matters is making the choice *deliberately*.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, return to the multiple linear regression model for body mass that you built in our *Your Turn* from the multiple regression discussion (using bill length), or to the final model from our discussion.
+
+:::
+
+1. Create the residual plots we've used today -- the distribution of residuals, residuals versus fitted values, and residuals versus each predictor. What patterns do you see?
+2. Based on the patterns, propose *one* modification to your model. Why did you choose it?
+3. Refit the model and look at the residual plots again. Did your modification fix the problem?
+4. Compare the two models (are they predicting the same response, so that the comparison is fair?). Is the modification worth its cost?
+5. How would your interpretations of the model coefficients change?
+
+</div>
+
+## Machine Learning Reminders
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+We've defined the machine learning setting to be one where we come to our modeling scenarios from an exploratory standpoint and where our primary goal is *prediction*. We'll return to our emergency response times data and our current best-performing model -- the five-predictor multiple linear regression model.
+
+:::
+
+::::{.columns}
+
+:::{.column width="65%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+
+mlr_rec <- recipe(response_time_min ~ distance_mi + priority + 
+                    station_units + active_incidents + short_crew, 
+                  data = train)
+
+mlr_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(mlr_rec)
+
+mlr_fit <- mlr_wf |>
+  fit(train)
+```
+
+:::
+
+:::
+
+:::{.column width="35%"}
+
+:::{.fragment}
+
+Last time, the residuals for this model showed a *fan* shape and a right skew, and we found that the intervals from this model didn't deliver what they promised.
+
+:::
+
+:::{.fragment}
+
+Today we'll see whether residual analysis can lead us to a better model.
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**A Reminder about Data:** In the machine learning setting, we use *training* data to explore and learn from, and *validation* data to judge our models. So we'll *diagnose* with training residuals and *judge* with validation performance.
+
+:::
+
+</div>
+
+## Residuals from Our Current Best Model
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.5
+#| fig.width: 12
+
+resid_panels(mlr_fit, train, c("distance_mi", "priority", "station_units", "active_incidents", "short_crew"), include_qq = TRUE, max_n = 20000, ncol = 4)
+```
+
+:::
+
+:::{.fragment}
+
+*(A random sample of 20,000 calls is plotted.)* The residuals are strongly right-skewed. Their spread grows with the fitted response time and with distance -- a fan shape. The model is making much larger errors for long responses than for short ones.
+
+:::
+
+:::{.fragment}
+
+Both the skew and the fan are what we'd expect for a response that cannot go below zero and whose variability grows with its size. This is exactly the situation where transforming the *response* often helps.
+
+:::
+
+</div>
+
+## Fix 1: Transform the Response
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We'll model the logarithm of response time instead of raw response times in minutes. 
+
+:::
+
+:::{.fragment}
+
+We create the new response in both the training and validation data, and refit.
+
+:::
+
+::::{.columns}
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+train_log <- train |>
+  mutate(log_response = log(response_time_min))
+
+validation_log <- validation |>
+  mutate(log_response = log(response_time_min))
+
+log_rec <- recipe(
+  log_response ~ distance_mi + priority +
+    station_units + active_incidents + 
+    short_crew, 
+                  data = train_log)
+
+log_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(log_rec)
+
+log_fit <- log_wf |>
+  fit(train_log)
+```
+
+:::
+
+:::
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 6.5
+#| fig.width: 9
+
+resid_panels(log_fit, train_log, c("distance_mi", "priority", "station_units", "active_incidents", "short_crew"), include_qq = TRUE, max_n = 20000, ncol = 3)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**What have we fixed?** The fan is gone -- the spread of the residuals is now about the same across the range -- and the distribution is much more symmetric. But a *new* pattern has appeared: the residuals curve with distance. The relationship between log response time and distance isn't a straight line.
+
+:::
+
+</div>
+
+## Fix 2: Transform a Predictor
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+The new curvature against distance suggests we should transform *distance* as well. We'll use another logarithmic transformation due to the sharp initial rise and elongated drop in the residual plot.
+
+:::
+
+::::{.columns}
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+log_dlog_rec <- log_rec |>
+  step_log(distance_mi)
+
+log_dlog_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(log_dlog_rec)
+
+log_dlog_fit <- log_dlog_wf |>
+  fit(train_log)
+```
+
+:::
+
+:::
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 6.5
+#| fig.width: 9
+
+resid_panels(log_dlog_fit, train_log, c("distance_mi", "priority", "station_units", "active_incidents", "short_crew"), include_qq = FALSE, max_n = 20000, ncol = 3)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**What have we fixed this time?** The curvature against distance is largely gone, and the spread is still even. By the residual plots, this model looks much better behaved than where we started.
+
+:::
+
+:::{.fragment}
+
+But do better-looking residuals mean a better model? Let's find out.
+
+:::
+
+</div>
+
+## Did It Help? Judge on Validation Data
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+To compare these models fairly, we must put their predictions on the *same scale* -- minutes. For the log models, that means exponentiating the predictions. We'll compute two metrics: RMSE and MAE (mean absolute error).
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+perf_metrics <- metric_set(rmse, mae)
+
+mlr_fit |>
+  augment(validation) |>
+  perf_metrics(response_time_min, .pred) |>
+  mutate(Model = "Original response, linear distance") |>
+  bind_rows(
+    log_fit |>
+      augment(validation) |>
+      mutate(.pred = exp(.pred)) |>
+      perf_metrics(response_time_min, .pred) |>
+      mutate(Model = "Log response, linear distance"),
+    log_dlog_fit |>
+      augment(validation) |>
+      mutate(.pred = exp(.pred)) |>
+      perf_metrics(response_time_min, .pred) |>
+      mutate(Model = "Log response, log distance")
+  ) |>
+    select(Model, everything()) |>
+  kable()
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+perf_metrics <- metric_set(rmse, mae)
+
+perf <- mlr_fit |>
+  augment(validation) |>
+  perf_metrics(response_time_min, .pred) |>
+  mutate(Model = "Original response, linear distance") |>
+  bind_rows(
+    log_fit |>
+      augment(validation) |>
+      mutate(.pred = exp(.pred)) |>
+      perf_metrics(response_time_min, .pred) |>
+      mutate(Model = "Log response, linear distance"),
+    log_dlog_fit |>
+      augment(validation) |>
+      mutate(.pred = exp(.pred)) |>
+      perf_metrics(response_time_min, .pred) |>
+      mutate(Model = "Log response, log distance")
+  ) |>
+    select(Model, .metric, .estimate) |>
+  pivot_wider(names_from = .metric, values_from = .estimate)
+
+perf |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Did It Help? What the Numbers Say
+
+<div style="font-size:15pt">
+
+```{r}
+#| echo: false
+#| eval: true
+
+perf |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 18)
+```
+
+:::{.fragment}
+
+**Log response alone made things worse.** RMSE jumped from about `r sprintf("%.2f", perf$rmse[1])` to `r sprintf("%.2f", perf$rmse[2])` minutes. We fixed the fan but bent the relationship with distance -- and until we fixed *that*, the model's predictions suffered. *A fix that improves the residual plots can still hurt the predictions.*
+
+:::
+
+:::{.fragment}
+
+**Log response and log distance:** RMSE is `r sprintf("%.2f", perf$rmse[3])` minutes, a bit higher than the original model's `r sprintf("%.2f", perf$rmse[1])`. But MAE is *lower*: `r sprintf("%.2f", perf$mae[3])` versus `r sprintf("%.2f", perf$mae[1])` minutes. The two metrics don't tell the same story!
+
+:::
+
+:::{.fragment}
+
+Why? RMSE squares the errors, so it is dominated by the largest misses -- the long responses. And it rewards predicting the *average*, which is what the original model targets. Exponentiating a log-scale prediction gives the *median* response, instead. MAE treats all errors equally, and reflects the *typical* call better.
+
+:::
+
+:::{.fragment}
+
+We chose RMSE as our performance measure back at the start of the machine learning workflow. If our goal has changed, it's legitimate to revisit that choice.
+
+:::
+
+</div>
+
+## Revisiting Our Intervals
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Last time, the "75th percentile" bound from our original model was far too generous for short responses and too tight for long ones. Percentiles have a nice property: if we transform a prediction interval's bounds, the percentiles transform *exactly*. So for the log models, we can exponentiate the bounds of a prediction interval and read them as percentiles of response time.
+
+:::
+
+:::{.fragment}
+
+As a reminder, the upper bound of a 50% prediction interval should correspond to the 75th percentile if all modeling assumptions are reasonably well satisfied.
+
+:::
+
+```{r}
+#| include: false
+
+log_dlog_fit |>
+  predict(validation_log, type = "pred_int", level = 0.5) |>
+  mutate(across(everything(), exp))
+```
+
+:::{.fragment}
+
+The table below summarizes the percentage of observations falling below the upper bound on a 50% prediction interval and the percentage of observations captured be the 50% prediction interval across five predicted time groupings for the original and third model.
+
+```{r}
+#| echo: false
+#| eval: true
+
+get_calib <- function(fit, data, label, back_transform = FALSE){
+  preds <- fit |> predict(data)
+  bounds <- fit |> predict(data, type = "pred_int", level = 0.5)
+  if(back_transform){
+    preds <- preds |> mutate(.pred = exp(.pred))
+    bounds <- bounds |> mutate(across(everything(), exp))
+  }
+  data |>
+    bind_cols(preds, bounds) |>
+    mutate(group = ntile(.pred, 5),
+           below_upper = response_time_min <= .pred_upper,
+           inside = response_time_min >= .pred_lower & 
+             response_time_min <= .pred_upper)
+}
+
+orig_cal <- get_calib(mlr_fit, validation)
+log_dlog_cal <- get_calib(log_dlog_fit, validation_log, back_transform = TRUE)
+
+summarize_cal <- function(cal, label){
+  cal |>
+    group_by(group) |>
+    summarize(below = 100 * mean(below_upper),
+              inside = 100 * mean(inside)) |>
+    rename_with(\(x) paste0(label, ": ", x), c(below, inside))
+}
+
+summarize_cal(orig_cal, "Original") |>
+  left_join(summarize_cal(log_dlog_cal, "Log-Log"), by = "group") |>
+  rename(`Predicted Time Group (1 = Shortest)` = group,
+         `Original: % Below Upper` = `Original: below`,
+         `Original: % Inside` = `Original: inside`,
+         `Log-Log: % Below Upper` = `Log-Log: below`,
+         `Log-Log: % Inside` = `Log-Log: inside`) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+If the intervals were calibrated, we'd see about 75% below the upper bound and about 50% inside the interval, in every group. 
+
+:::
+
+:::{.fragment}
+
+This fails spectacularly with the original model, due to the fanning of the residuals.
+
+:::
+
+:::{.fragment}
+
+The expectations hold reasonably well and *consistently* across the predicted time groups for the third model (predicting log of response time in minutes, and using the log transform on distance) though. These prediction intervals are much more reliable than the original's.
+
+:::
+
+</div>
+
+## So Which Model Is "Best"?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+tribble(
+  ~`If Our Goal Is...`, ~`We'd Favor...`, ~Because,
+  "Minimizing squared prediction error for the average response (RMSE)", "The original model", "It targets the mean and was fit to minimize squared error",
+  "Small *typical* errors (MAE)", "The log-log model", "It does better on the typical call",
+  "Planning around percentiles (\"3 out of 4 calls...\")", "The log-log model", "Its intervals are far better calibrated across the range",
+  "Interpretations in plain minutes", "The original model", "Coefficients are minutes per mile; the log model's are multiplicative"
+) |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+There is no single "best" model. A model is better or worse *for a purpose*. In a real project, we'd write down the goal -- and the performance measure that reflects it -- **before** we start modeling, and then judge our changes against it.
+
+:::
+
+:::{.fragment}
+
+And the lessons of today apply in both settings: *read* the residual plots, *act* on what they say, *verify* with the right data and the right metric, and be honest about what each fix costs.
+
+:::
+
+:::{.fragment}
+
+*(Later in the course, we may meet more flexible models that can improve on all of these measures.)*
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, return to the EMS data and our models:
+
+:::
+
+1. Propose a *different* modification to the original model -- for example, adding a squared distance term, or applying a square root transformation to the response. Use the *training* residuals to decide what to try.
+2. Evaluate your modification on the *validation* data, using RMSE, MAE, and the calibration of a 50% prediction interval. Did it help?
+3. A dispatch center wants to plan staffing around the response time that "9 out of 10 calls like this one" will beat. Which of our models would you recommend, and why?
+4. Why shouldn't we use the *test* data to make these choices?
+
+</div>
+
+## Summary
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+**Residual analysis** is more than checking assumptions -- the *patterns* in residual plots point toward *how* to improve a model. A skewed or fanning pattern suggests transforming the response; a curve against a predictor suggests transforming that predictor; a trend against an omitted variable suggests adding it. (And we don't plot residuals against the response -- the association is built in.)
+
+:::
+
+:::{.fragment}
+
+**An exploration with *toy data*:** We used a *toy* data set to learn to read the plots, and found that residual analysis could lead us back to the true structure. Every fix changes how we interpret the model, and comes with a cost.
+
+:::
+
+:::{.fragment}
+
+**In the *statistical learning* setting:** For our penguin model, the modest improvement from adding curvature had to be weighed against interpretability -- and against the fact that we changed the model *after* looking at the data.
+
+:::
+
+:::{.fragment}
+
+**In the *machine learning* setting**, we diagnosed with *training* residuals and judged with *validation* performance. Fixing the residual plots isn't the same as improving predictions: a log transformation of the response alone made our predictions worse, while a log transformation of both response and distance produced well-calibrated intervals and a lower typical error, but a slightly higher RMSE. Which model is "best" depends on the goal.
+
+:::
+
+:::{.fragment}
+
+**The common thread:** Read the residuals, act on what they say, verify that the change helped, and be honest about what it cost.
+
+:::
+
+</div>
+
+## Next Time...
+
+<center> 
+
+<font size="120pt">Handling Categorical Predictors<br/> 
+</font>
+
+</center>

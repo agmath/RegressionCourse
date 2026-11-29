@@ -1,0 +1,1810 @@
+---
+title: "Interpreting Model Coefficients and Predictions"
+author: Dr. Gilbert
+format: 
+  revealjs:
+    smaller: true
+date: today
+date-format: long
+theme: serif
+incremental: true
+---
+
+```{r global-options, include=FALSE}
+library(tidyverse)
+library(tidymodels)
+library(palmerpenguins)
+library(patchwork)
+library(kableExtra)
+tidymodels_prefer()
+
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+
+# Two penguins are missing all of their measurements -- we set them aside
+penguins <- palmerpenguins::penguins |>
+  mutate(flipper_length_mm = as.numeric(flipper_length_mm),
+         body_mass_g = as.numeric(body_mass_g)) |>
+  drop_na(body_mass_g, flipper_length_mm, bill_length_mm, bill_depth_mm, year)
+
+ems <- read_csv("https://raw.githubusercontent.com/agmath/RegressionCourse/refs/heads/main/Updated/ems_response_times.csv")
+
+options(kable_styling_bootstrap_options = c("hover", "striped"))
+options(knitr.kable.NA = "--")
+options(scipen = 999)
+
+# Helper for formatting model output compactly on slides
+fmt_p <- function(p){
+  ifelse(is.na(p), "--", ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p)))
+}
+
+show_tidy <- function(fit, size = 15, conf.int = TRUE){
+  fit |>
+    tidy(conf.int = conf.int) |>
+    mutate(p.value = fmt_p(p.value)) |>
+    kable(digits = 3) |>
+    kable_styling(font_size = size)
+}
+
+#Set ggplot base theme
+theme_set(theme_bw(base_size = 14))
+```
+
+```{css}
+code.sourceCode {
+  font-size: 1.3em;
+  /* or try font-size: xx-large; */
+}
+
+a {
+  color: purple;
+}
+
+a:link {
+  color: purple;
+}
+
+a:visited {
+  color: purple;
+}
+```
+
+## The Highlights
+
+<div style="font-size:18pt">
+
++ How do we interpret what our models tell us -- and how do we *use* them?
+
+::::{.columns}
+
+:::{.column width="50%"}
+
++ The Statistical Learning Setting
+
+  + How do we write a good interpretation of a coefficient?
+  + What should we do when a result contradicts our intuition? Trust the math, trust ourselves, or dig deeper?
+  + How do coefficients change when we move from simple to multiple regression?
+  + How do we make predictions for new observations and counterfactuals -- and when should we be wary?
+
+:::
+
+:::{.column width="50%"}
+
++ The Machine Learning Setting
+
+  + What do predictions, confidence intervals, and prediction intervals each tell us?
+  + How should we *use* each of them to make decisions?
+  + Does the upper bound of a prediction interval correspond to a percentile?
+  + Do our intervals deliver what they promise?
+
+:::
+
+::::
+
+</div>
+
+## Interpreting a Coefficient: A Template
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+A good interpretation of a model coefficient is more than a restatement of a number. It includes:
+
+:::
+
+1. **Units** -- for both the predictor and the response.
+2. **Direction and size** -- is the change an increase or a decrease, and by about how much?
+3. **Hedges** -- "*on average*" and "*associated with*" (not "causes").
+4. **Context** -- "*holding the other predictors fixed*," when there are other predictors.
+5. **Uncertainty** -- the confidence interval for the coefficient.
+
+:::{.fragment}
+
+**A Template:** We expect a one-[unit] increase in [predictor] to be associated with a [increase/decrease] in average [response] of about [amount] [units], holding [other predictors] fixed. We are 95% confident that the change is between [lower] and [upper].
+
+:::
+
+:::{.fragment}
+
+**Intercepts** deserve special care. The intercept is the expected response when *every* predictor is zero. That's only meaningful if zero is a sensible value for each predictor, and if our data actually include observations near zero.
+
+:::
+
+</div>
+
+## Statistical Learning Reminders
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+We've defined the statistical learning setting to be one where we come to our modeling scenarios with a pre-determined model form and our primary goal is *inference* (interpretation).
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're using data collected on penguins observed near Palmer Research Station in Antarctica.
+
+:::
+
+:::{.fragment}
+
+```{r}
+penguins |>
+  select(species, bill_length_mm, bill_depth_mm, flipper_length_mm, body_mass_g, year) |>
+  head() |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+**Objective:** Today we'll interpret three models for penguin body mass -- two *simple* linear regression models and one *multiple* linear regression model -- and then use them to make predictions.
+
+:::
+
+</div>
+
+## Two Simple Linear Regression Models
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We'll begin with two simple linear regression models for penguin body mass -- one using flipper length and one using bill depth.
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+<center>**Model 1: Flipper Length**</center>
+
+$$\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{flipper length}\right)$$
+
+```{r}
+#| echo: true
+#| eval: true
+
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+
+flip_rec <- recipe(body_mass_g ~ flipper_length_mm, 
+                   data = penguins)
+
+flip_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(flip_rec)
+
+flip_fit <- flip_wf |>
+  fit(penguins)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+<center>**Model 2: Bill Depth**</center>
+
+$$\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{bill depth}\right)$$
+
+```{r}
+#| echo: true
+#| eval: true
+
+bill_rec <- recipe(body_mass_g ~ bill_depth_mm, 
+                   data = penguins)
+
+bill_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(bill_rec)
+
+bill_fit <- bill_wf |>
+  fit(penguins)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+We'll ask `tidy()` for confidence intervals along with the coefficient estimates:
+
+```{r}
+#| echo: true
+#| eval: false
+
+flip_fit |>
+  tidy(conf.int = TRUE)
+```
+
+:::
+
+</div>
+
+## Model 1: Flipper Length
+
+<div style="font-size:16pt">
+
+::::{.columns}
+
+:::{.column width="60%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(flip_fit, size = 16)
+```
+
+:::
+
+:::
+
+:::{.column width="40%"}
+
+:::{.fragment}
+
+The estimated model is:
+
+$$\mathbb{E}\left[\text{body mass}\right] \approx -5780.8 + 49.7\cdot\left(\text{flipper length}\right)$$
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**Intercept:** The intercept corresponds to the average body mass of a penguin with 0mm flippers. That's meaningless, and well outside our observed flipper lengths (172mm to 231mm).
+
+:::
+
+:::{.fragment}
+
+**Flipper Length:** We expect a one millimeter increase in flipper length to be associated with an increase in average body mass of about 49.7g. We are 95% confident that the increase is between 46.7g and 52.7g.
+
+:::
+
+:::{.fragment}
+
+**Checking Intuition:** Longer flippers go with bigger penguins -- exactly what we'd expect. The math and our intuition agree, so we can move on with some confidence.
+
+:::
+
+</div>
+
+## Model 2: What Do We Expect?
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+Before we look at the bill depth model, let's pause and make a prediction.
+
+:::
+
+:::{.fragment}
+
+*Bill depth* is the top-to-bottom measurement of a penguin's bill. If we use it to explain body mass...
+
+:::
+
++ What sign do you expect on the bill depth coefficient -- positive or negative?
++ Why do you expect that?
++ How strong do you expect the association to be?
+
+:::{.fragment}
+
+Write down your hypothesis. We'll look at the results next.
+
+:::
+
+</div>
+
+## Model 2: Bill Depth
+
+<div style="font-size:16pt">
+
+::::{.columns}
+
+:::{.column width="60%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(bill_fit, size = 16)
+```
+
+:::
+
+:::
+
+:::{.column width="40%"}
+
+:::{.fragment}
+
+The estimated model is:
+
+$$\mathbb{E}\left[\text{body mass}\right] \approx 7488.7 - 191.6\cdot\left(\text{bill depth}\right)$$
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**Bill Depth:** We expect a one millimeter increase in bill depth to be associated with a *decrease* in average body mass of about 191.6g. We are 95% confident that the decrease is between 153.5g and 229.8g.
+
+:::
+
+:::{.fragment}
+
+The evidence is overwhelming (p-value below $0.001$) and the model explains about 22% of the variability in body mass.
+
+:::
+
+:::{.fragment}
+
+**Checking Intuition:** Did this match what you wrote down? For many of us, it's the *opposite* of what we expected -- penguins with deeper bills are *lighter*, on average?!
+
+:::
+
+</div>
+
+## Trust the Math? Trust Ourselves? Dig Deeper?
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+When a result contradicts our intuition, we have a few options.
+
+:::
+
+:::{.fragment}
+
+**Trust the math?** The model describes a real pattern in these penguins, and the evidence is strong. But "*associated with*" is not "*caused by*" -- the model doesn't say that a deeper bill makes a penguin lighter.
+
+:::
+
+:::{.fragment}
+
+**Trust ourselves?** Our intuition has a basis -- it's plausible that bigger animals have bigger bills. But intuition is a *hypothesis*, not a result. We can't simply discard data we don't like.
+
+:::
+
+:::{.fragment}
+
+**Dig deeper?** A surprising result is a prompt to investigate. We can check the assumptions, look at the data, and ask what else might be going on.
+
+:::
+
+:::{.fragment}
+
+Usually, the right answer is to **dig deeper** -- before choosing a side. Let's do that.
+
+:::
+
+</div>
+
+## Digging Deeper
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+If a model leaves important information out, that information tends to show up in the *residuals*. Let's plot the residuals from the bill depth model against *flipper length* -- a variable that isn't in the model.
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+#| fig-align: center
+#| fig.height: 3.5
+#| fig.width: 12
+
+bill_aug <- bill_fit |>
+  augment(penguins)
+
+p_bill <- bill_aug |>
+  ggplot(aes(x = bill_depth_mm, y = body_mass_g)) +
+  geom_point() +
+  geom_smooth(method = "lm", formula = y ~ x, 
+              se = FALSE, color = "blue") +
+  labs(title = "The Bill Depth Model",
+       x = "Bill Depth (mm)",
+       y = "Body Mass (g)")
+
+p_resid <- bill_aug |>
+  ggplot(aes(x = flipper_length_mm, y = .resid)) +
+  geom_point() +
+  geom_hline(yintercept = 0, 
+             color = "red",
+             linetype = "dashed",
+             linewidth = 1.5) +
+  geom_smooth(se = FALSE) +
+  labs(title = "Bill Depth Model Residuals vs. Flipper Length",
+       x = "Flipper Length (mm)",
+       y = "Residual")
+
+p_bill / p_resid
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+bill_aug <- bill_fit |>
+  augment(penguins)
+
+p_bill <- bill_aug |>
+  ggplot(aes(x = bill_depth_mm, y = body_mass_g)) +
+  geom_point() +
+  geom_smooth(method = "lm", formula = y ~ x, 
+              se = FALSE, color = "blue") +
+  labs(title = "The Bill Depth Model",
+       x = "Bill Depth (mm)",
+       y = "Body Mass (g)")
+
+p_resid <- bill_aug |>
+  ggplot(aes(x = flipper_length_mm, y = .resid)) +
+  geom_point() +
+  geom_hline(yintercept = 0, 
+             color = "red",
+             linetype = "dashed",
+             linewidth = 1.5) +
+  geom_smooth(se = FALSE) +
+  labs(title = "Bill Depth Model Residuals vs. Flipper Length",
+       x = "Flipper Length (mm)",
+       y = "Residual")
+
+p_bill / p_resid
+```
+
+:::
+
+:::{.fragment}
+
+The residuals are strongly associated with flipper length (correlation of about `r round(cor(bill_aug$.resid, bill_aug$flipper_length_mm), 2)`). Penguins with longer flippers are systematically *heavier* than the bill depth model predicts, and flipper length is something we know matters for body mass.
+
+:::
+
+:::{.fragment}
+
+What happens if we put flipper length and bill depth into the *same* model?
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## A Multiple Linear Regression Model
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Now we'll use both flipper length and bill depth to explain body mass.
+
+$$\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{bill depth}\right) + \beta_2\cdot\left(\text{flipper length}\right)$$
+
+:::
+
+::::{.columns}
+
+:::{.column width="47%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+pen_mlr_rec <- recipe(
+  body_mass_g ~ bill_depth_mm + flipper_length_mm,
+  data = penguins)
+
+pen_mlr_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(pen_mlr_rec)
+
+pen_mlr_fit <- pen_mlr_wf |>
+  fit(penguins)
+```
+
+:::
+
+:::
+
+:::{.column width="53%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(pen_mlr_fit, size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+The estimated model is:
+
+$$\mathbb{E}\left[\text{body mass}\right] \approx -6541.9 + 22.6\cdot\left(\text{bill depth}\right) + 51.5\cdot\left(\text{flipper length}\right)$$
+
+:::
+
+</div>
+
+## Interpreting the Multiple Model
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(pen_mlr_fit, size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+**Intercept:** The average body mass of a penguin with no flippers and no bill depth. Meaningless.
+
+:::
+
+:::{.fragment}
+
+**Flipper Length:** *Holding bill depth fixed*, we expect a one millimeter increase in flipper length to be associated with an increase in average body mass of about 51.5g. We are 95% confident that the increase is between 47.9g and 55.2g.
+
+:::
+
+:::{.fragment}
+
+**Bill Depth:** *Holding flipper length fixed*, we expect a one millimeter increase in bill depth to be associated with an *increase* in average body mass of about 22.6g. The 95% confidence interval runs from -3.5g to 48.8g. Since it contains zero (and the p-value is about $0.089$), we don't have convincing evidence of an association between bill depth and body mass, *given flipper length*.
+
+:::
+
+:::{.fragment}
+
+**Compare the Models:**
+
+```{r}
+#| echo: false
+#| eval: true
+
+bind_rows(
+  flip_fit |> tidy() |> mutate(model = "Simple: Flipper Length"),
+  bill_fit |> tidy() |> mutate(model = "Simple: Bill Depth"),
+  pen_mlr_fit |> tidy() |> mutate(model = "Multiple: Both")
+) |>
+  filter(term != "(Intercept)") |>
+  select(model, term, estimate) |>
+  pivot_wider(names_from = model, values_from = estimate) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+The sign on bill depth *flipped* -- from about $-191.6$ to $+22.6$. What happened?
+
+:::
+
+</div>
+
+## Why Did the Sign Flip?
+
+<div style="font-size:16pt">
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+Let's examine some simple correlations.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+penguins |>
+  select(`Body Mass` = body_mass_g, 
+         `Flipper Length` = flipper_length_mm, 
+         `Bill Depth` = bill_depth_mm) |>
+  cor() |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+Flipper length is strongly associated with body mass.
+
+:::
+
+:::{.fragment}
+
+Flipper length is also *negatively* associated with bill depth -- penguins with deeper bills tend to have *shorter* flippers.
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+On its own, bill depth acts as a *stand-in* for flipper length: deeper bill, shorter flippers, lighter penguin. The simple model gives bill depth credit for flipper length's contribution.
+
+:::
+
+:::{.fragment}
+
+Once flipper length is in the model, the bill depth coefficient compares penguins with the *same* flipper length, and the stand-in effect disappears.
+
+:::
+
+:::{.fragment}
+
+**The Moral:**
+
+:::
+
++ Neither the math nor our intuition was "wrong" -- the two models answer *different questions*. A coefficient is always interpreted *given the other terms in the model*.
++ When a result surprises you, **dig deeper** instead of choosing sides.
++ Even our multiple model isn't the whole story -- there are other variables we haven't modeled yet, and we'll return to this example later in the course.
+
+</div>
+
+## Making Predictions for New Observations
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+A fitted model is a *machine for making predictions*. To use it, we need a data frame of new observations containing **every predictor in the model**, with exactly the same column names.
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+new_penguins <- tibble(
+  flipper_length_mm = c(190, 212, 225),
+  bill_depth_mm = c(18, 15, 14)
+)
+
+pen_mlr_fit |>
+  augment(new_penguins) |>
+  kable()
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+new_penguins <- tibble(
+  flipper_length_mm = c(190, 212, 225),
+  bill_depth_mm = c(18, 15, 14)
+)
+
+new_penguins |>
+  bind_cols(pen_mlr_fit |> predict(new_penguins)) |>
+  rename(`Flipper Length (mm)` = flipper_length_mm,
+         `Bill Depth (mm)` = bill_depth_mm,
+         `Predicted Body Mass (g)` = .pred) |>
+  kable(digits = 0) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+Each prediction is our best estimate of the *expected* body mass for penguins with those measurements. On its own, a prediction says nothing about how uncertain that estimate is -- we'll need intervals for that.
+
+:::
+
+</div>
+
+## Counterfactuals: What If...?
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+A *counterfactual* is a "what if" scenario: change one thing, hold everything else fixed, and see what the model predicts.
+
+:::
+
+:::{.fragment}
+
+**What if two penguins have the same bill depth (17mm), but one has flippers that are 10mm longer?**
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+counterfactuals <- crossing(
+  flipper_length_mm = c(200, 210),
+  bill_depth_mm = 17
+)
+
+pen_mlr_fit |>
+  predict(counterfactuals)
+```
+
+```{r}
+#| include: false
+
+counterfactuals <- crossing(
+  flipper_length_mm = c(200, 210),
+  bill_depth_mm = 17
+)
+
+cf_pred <- pen_mlr_fit |> predict(counterfactuals)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+counterfactuals <- crossing(
+  flipper_length_mm = c(200, 210),
+  bill_depth_mm = 17
+)
+
+counterfactuals |>
+  bind_cols(cf_pred) |>
+  rename(`Flipper Length (mm)` = flipper_length_mm,
+         `Bill Depth (mm)` = bill_depth_mm,
+         `Predicted Body Mass (g)` = .pred) |>
+  kable(digits = 0) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+The two predictions differ by about `r round(diff(cf_pred$.pred))` grams -- exactly ten times the flipper length coefficient. That is what "holding the other terms fixed" *means* in practice.
+
+:::
+
+:::{.fragment}
+
+**A Caution:** This compares predictions for two *different* penguins who differ in flipper length. It does not say what would happen to one penguin if its flippers were somehow lengthened. The model describes associations, not experiments.
+
+:::
+
+</div>
+
+## Confidence and Prediction Intervals for New Observations
+
+<div style="font-size:16pt">
+
+```{r}
+#| include: false
+
+one_penguin <- tibble(
+  flipper_length_mm = 212,
+  bill_depth_mm = 15
+)
+
+one_penguin <- one_penguin |>
+  bind_cols(
+    pen_mlr_fit |> predict(one_penguin),
+    pen_mlr_fit |> 
+      predict(one_penguin, type = "conf_int") |>
+      rename(.conf_lower = .pred_lower, .conf_upper = .pred_upper),
+    pen_mlr_fit |> predict(one_penguin, type = "pred_int")
+  )
+```
+
+:::{.fragment}
+
+Our predictions come with uncertainty, and there are two kinds of intervals depending on what we want to know. Consider penguins with 212mm flippers and 15mm bill depths:
+
+:::
+
+::::{.columns}
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+#Confidence interval (average response)
+pen_mlr_fit |>
+  predict(one_penguin, type = "conf_int")
+
+#Prediction interval (individual response)
+pen_mlr_fit |>
+  predict(one_penguin, type = "pred_int")
+```
+
+:::
+
+:::
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+one_penguin |>
+  select(.pred, .conf_lower, .conf_upper, .pred_lower, .pred_upper) |>
+  kable(digits = 0) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**Confidence Interval:** We are 95% confident that the *average* body mass of *all* penguins with 212mm flippers and 15mm bill depths is between `r round(one_penguin$.conf_lower)`g and `r round(one_penguin$.conf_upper)`g.
+
+:::
+
+:::{.fragment}
+
+**Prediction Interval:** We are 95% confident that a *single* penguin with these measurements has a body mass between `r round(one_penguin$.pred_lower)`g and `r round(one_penguin$.pred_upper)`g.
+
+:::
+
+:::{.fragment}
+
+The prediction interval is much wider -- individual penguins vary around the average, and that variability adds uncertainty.
+
+:::
+
+</div>
+
+## Be Careful: Extrapolation
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+*Extrapolation* is making predictions for observations *outside* the range of the data used to build the model. A model only knows about what it has seen.
+
+:::
+
+:::{.fragment}
+
+Let's use the flipper length model to predict body mass for three flipper lengths. Our observed flipper lengths run from `r min(penguins$flipper_length_mm)`mm to `r max(penguins$flipper_length_mm)`mm.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+extrap <- tibble(flipper_length_mm = c(150, 212, 250))
+
+extrap |>
+  bind_cols(
+    flip_fit |> predict(extrap),
+    flip_fit |> predict(extrap, type = "pred_int")
+  ) |>
+  mutate(`Within Observed Range?` = if_else(
+    flipper_length_mm >= min(penguins$flipper_length_mm) & 
+      flipper_length_mm <= max(penguins$flipper_length_mm), 
+    "Yes", "No")) |>
+  rename(`Flipper Length (mm)` = flipper_length_mm,
+         `Prediction (g)` = .pred,
+         `PI Lower (g)` = .pred_lower,
+         `PI Upper (g)` = .pred_upper) |>
+  kable(digits = 0) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+The predictions at 150mm and 250mm look just as official as the one at 212mm -- and they come with prediction intervals. But the model has *no data* out there. A 250mm prediction implies a penguin heavier than any we've ever observed (our heaviest is `r max(penguins$body_mass_g)`g), and the model can't tell us whether the relationship stays linear.
+
+:::
+
+:::{.fragment}
+
+**Rule of Thumb:** Interpret and use predictions only within the range of the observed data. Intervals do *not* protect us from extrapolation -- they assume the model is right everywhere.
+
+:::
+
+</div>
+
+## Extrapolation Can Hide in Multiple Regression
+
+<div style="font-size:15pt">
+
+:::{.fragment fragment-index=1}
+
+With *several* predictors, we can extrapolate even when every individual value is within its observed range. Consider a penguin with a 185mm flipper length and a 14mm bill depth. Both values are well within the ranges we've observed. But...
+
+:::
+
+::::{.columns}
+
+:::{.column width="55%"}
+
+:::{.fragment fragment-index=2}
+
+```{r}
+#| echo: true
+#| eval: false
+#| fig.height: 4
+
+check_pts <- tibble(
+  flipper_length_mm = c(212, 185),
+  bill_depth_mm = c(15, 14)
+)
+
+ggplot() +
+  geom_point(data = penguins, 
+             aes(x = flipper_length_mm, y = bill_depth_mm),
+             alpha = 0.5) +
+  geom_rect(aes(xmin = min(penguins$flipper_length_mm),
+                xmax = max(penguins$flipper_length_mm),
+                ymin = min(penguins$bill_depth_mm),
+                ymax = max(penguins$bill_depth_mm)),
+            fill = NA, color = "grey40", linetype = "dashed") +
+  geom_point(data = check_pts,
+             aes(x = flipper_length_mm, y = bill_depth_mm),
+             color = c("darkgreen", "red"), size = 8) +
+  labs(x = "Flipper Length (mm)", y = "Bill Depth (mm)")
+```
+
+:::
+
+:::{.fragment fragment-index=5}
+
+The prediction intervals are nearly the same width, so the intervals give us *no warning*. Before trusting a prediction, ask whether the *combination* of predictor values resembles the data the model was built on.
+
+:::
+
+:::
+
+:::{.column width="45%"}
+
+:::{.fragment fragment-index=2}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig.height: 4
+
+check_pts <- tibble(
+  flipper_length_mm = c(212, 185),
+  bill_depth_mm = c(15, 14)
+)
+
+ggplot() +
+  geom_point(data = penguins, 
+             aes(x = flipper_length_mm, y = bill_depth_mm),
+             alpha = 0.5) +
+  geom_rect(aes(xmin = min(penguins$flipper_length_mm),
+                xmax = max(penguins$flipper_length_mm),
+                ymin = min(penguins$bill_depth_mm),
+                ymax = max(penguins$bill_depth_mm)),
+            fill = NA, color = "grey40", linetype = "dashed") +
+  geom_point(data = check_pts,
+             aes(x = flipper_length_mm, y = bill_depth_mm),
+             color = c("darkgreen", "red"), size = 8) +
+  labs(x = "Flipper Length (mm)", y = "Bill Depth (mm)")
+```
+
+:::
+
+:::{.fragment fragment-index=3}
+
+The red point is inside the box of observed values, but it sits in a region with **no penguins**. The green point (212mm, 15mm) is surrounded by data.
+
+:::
+
+:::{.fragment fragment-index=4}
+
+```{r}
+#| echo: false
+#| eval: true
+
+check_pts |>
+  bind_cols(
+    pen_mlr_fit |> predict(check_pts),
+    pen_mlr_fit |> predict(check_pts, type = "pred_int")
+  ) |>
+  mutate(`PI Width (g)` = .pred_upper - .pred_lower) |>
+  select(flipper_length_mm, bill_depth_mm, .pred, `PI Width (g)`) |>
+  rename(`Flipper (mm)` = flipper_length_mm,
+         `Bill Depth (mm)` = bill_depth_mm,
+         `Prediction (g)` = .pred) |>
+  kable(digits = 0) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, repeat this line of inquiry using penguin bill length (`bill_length_mm`) to explain penguin body mass (`body_mass_g`).
+
+:::
+
+1. What do you expect the sign and strength of the association to be? Why?
+2. Fit a simple linear regression model, and interpret the coefficient (with its confidence interval).
+3. Now add flipper length to the model. How does the bill length coefficient change? Interpret *both* coefficients in the multiple regression model.
+4. Which is more convincing -- the simple model or the multiple model? Do you trust the math, yourself, or do you need to dig deeper?
+5. Make predictions (with prediction intervals) for two new penguins -- one that is well within the data, and one that requires extrapolation. How do the intervals compare?
+
+:::{.fragment}
+
+What do your results suggest about how much *new* information bill length contributes?
+
+:::
+
+</div>
+
+## Machine Learning Reminders
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+We've defined the machine learning setting to be one where we come to our modeling scenarios from an exploratory standpoint and where our primary goal is *prediction*.
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're using data collected on emergency medical response times, and our objective is to predict how long an EMS team will take to arrive on the scene of an emergency, from the instant a 911 call is placed.
+
+:::
+
+:::{.fragment}
+
+**Today's Focus:** We won't build any new models. Instead, we'll take our current best-performing model -- the five-predictor multiple linear regression model from last time -- and focus on *interpreting and using its predictions*.
+
+:::
+
+::::{.columns}
+
+:::{.column width="75%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+
+mlr_rec <- recipe(response_time_min ~ distance_mi + priority + 
+                    station_units + active_incidents + short_crew, 
+                  data = train)
+
+mlr_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(mlr_rec)
+
+mlr_fit <- mlr_wf |>
+  fit(train)
+```
+
+```{r}
+#| include: false
+
+val_rmse <- mlr_fit |>
+  augment(validation) |>
+  rmse(response_time_min, .pred) |>
+  pull(.estimate)
+```
+
+:::
+
+:::
+
+:::{.column width="25%"}
+
+:::{.fragment}
+
+This model's validation RMSE is about `r sprintf("%.2f", val_rmse)` minutes -- the benchmark that future models will need to beat.
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## What Has the Model Learned?
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+mlr_coefs <- mlr_fit |>
+  tidy() |>
+  select(term, estimate) |>
+  deframe()
+```
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(mlr_fit, size = 15, conf.int = FALSE)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+Holding the other predictors fixed, each of these changes the *average* response time by:
+
+:::
+
++ **Distance:** about `r round(unname(mlr_coefs["distance_mi"]), 2)` minutes per additional mile.
++ **Priority:** about `r round(unname(mlr_coefs["priority"]), 2)` minutes per step up in the priority code.
++ **Station Units:** about `r round(unname(mlr_coefs["station_units"]), 2)` minutes per additional unit at the station.
++ **Active Incidents:** about `r round(unname(mlr_coefs["active_incidents"]), 2)` minutes per additional active incident.
++ **Short Crew:** about `r round(unname(mlr_coefs["short_crew"]), 2)` minutes when the crew is short.
+
+:::
+
+::::
+
+:::{.fragment}
+
+These interpretations help us *sanity check* the model -- do the signs and sizes make sense? They're associations though, not promises. Adding a unit to a station won't necessarily shave off exactly that many minutes. In the machine learning setting, the **predictions** are the point.
+
+:::
+
+</div>
+
+## Predictions for New Calls
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+Let's make predictions for three new (hypothetical) emergency calls. Each needs a value for every predictor in the model.
+
+:::
+
+::::{.columns}
+
+:::{.column width="35%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+new_calls <- tibble(
+  distance_mi = c(1.5, 4.0, 9.0),
+  priority = c(1, 2, 3),
+  station_units = c(3, 3, 2),
+  active_incidents = c(2, 4, 6),
+  short_crew = c(0, 0, 1)
+)
+
+mlr_fit |>
+  augment(new_calls) |>
+  kable()
+```
+
+:::
+
+:::
+
+:::{.column width="65%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+new_calls <- tibble(
+  distance_mi = c(1.5, 4.0, 9.0),
+  priority = c(1, 2, 3),
+  station_units = c(3, 3, 2),
+  active_incidents = c(2, 4, 6),
+  short_crew = c(0, 0, 1)
+)
+
+new_calls |>
+  bind_cols(mlr_fit |> predict(new_calls)) |>
+  rename(`Predicted Response Time (min)` = .pred) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+The first call is short and routine. The second is a longer trip. The third is a long trip, with a short crew and several other incidents underway. Our model predicts response times that increase accordingly.
+
+:::
+
+:::{.fragment}
+
+But a single number isn't enough. If we tell a caller "we'll be there in 11 minutes and 42 seconds (11.7 minutes)" -- how much should they believe it?
+
+:::
+
+</div>
+
+## Predictions, Confidence Intervals, and Prediction Intervals
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+new_calls |>
+  bind_cols(
+    mlr_fit |> predict(new_calls),
+    mlr_fit |> predict(new_calls, type = "conf_int") |>
+      rename(.conf_lower = .pred_lower, .conf_upper = .pred_upper),
+    mlr_fit |> predict(new_calls, type = "pred_int")
+  )
+```
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+new_calls |>
+  bind_cols(
+    mlr_fit |> predict(new_calls),
+    mlr_fit |> predict(new_calls, type = "conf_int") |>
+      rename(.conf_lower = .pred_lower, .conf_upper = .pred_upper),
+    mlr_fit |> predict(new_calls, type = "pred_int")
+  ) |>
+  select(distance_mi, priority, .pred, .conf_lower, .conf_upper, .pred_lower, .pred_upper) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+**Confidence Interval:** The interval for the *average* response time over *all* calls with these characteristics. With so many training observations, it is extremely narrow.
+
+:::
+
+:::{.fragment}
+
+**Prediction Interval:** The interval where we expect the response time for a *single* call with these characteristics to fall. It is far wider, because individual calls vary a great deal around the average.
+
+:::
+
+:::{.fragment}
+
+The confidence interval is *nearly useless* for telling a particular caller how long they'll wait. Reporting it as if it described an individual call would give a dangerously false sense of precision.
+
+:::
+
+</div>
+
+## How Should We Use Each of These?
+
+<div style="font-size:15pt">
+
+```{r}
+#| echo: false
+#| eval: true
+
+tribble(
+  ~Output, ~`The Question It Answers`, ~`How We Might Use It (EMS)`,
+  "Point Prediction", "What is our single best guess?", "Dashboards, quick estimates. Says nothing on its own about uncertainty.",
+  "Confidence Interval", "What is the *average* response time for all calls like this one?", "Comparing average performance across station configurations; tracking whether average performance has changed. *Not* for describing individual calls.",
+  "Prediction Interval", "Where might the response time for *this* call land?", "Communicating an expected window to dispatchers or callers; planning for what might actually happen.",
+  "Upper Bound of a Prediction Interval", "How long should we plan for?", "Service targets written as percentiles (\"90% of calls reached within X minutes\"); staffing and resource decisions."
+) |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::{.fragment}
+
+An emergency response team rarely cares about the *typical* wait alone. A caller who waits much longer than predicted has a very different experience than one who waits slightly less -- the costs of being late and being early are *not* symmetric. That's why the *upper* end of a prediction interval is often the more interesting number for this application.
+
+:::
+
+:::{.fragment}
+
+It is possible that you'll find yourself in a scenario where the *lower* end of a prediction interval is the more useful number. These are typically cases where smaller responses are less desirable than larger ones (revenue projections, perhaps).
+
+:::
+
+</div>
+
+## Percentiles from Prediction Intervals
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+A *central* 50% prediction interval leaves 25% of the predicted distribution below it and 25% above it. So, **if the model's assumptions hold**, its upper bound is the **75th percentile** of response times for calls *like this one*.
+
+:::
+
+:::{.fragment}
+
+More generally, the upper bound of a central $(1-\alpha)$ prediction interval is the $\left(1 - \frac{\alpha}{2}\right)$ percentile.
+
+:::
+
+:::{.fragment}
+
+Consider the following prediction intervals for our second hypothetical call (4.0 miles away, priority level 2, three station units, four active incidents, and a full crew).
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+one_call <- new_calls |> slice(2)
+
+tibble(level = c(0.50, 0.80, 0.90, 0.95)) |>
+  mutate(bounds = map(level, \(l) mlr_fit |> 
+                        predict(one_call, type = "pred_int", level = l))) |>
+  unnest(bounds) |>
+  mutate(`Upper Bound Is the...` = paste0(round(100 * (1 - (1 - level)/2), 1), "th percentile")) |>
+  rename(`Interval Level` = level,
+         `Lower (min)` = .pred_lower,
+         `Upper (min)` = .pred_upper) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+**It is *not* the 75th percentile of all observations.** The 75th percentile of *all* response times in our training data is about `r round(unname(quantile(train$response_time_min, 0.75)), 1)` minutes -- a very different number from the upper bound for this particular call. The model's percentiles are *conditional* on the call's characteristics.
+
+:::
+
+:::{.fragment}
+
+So, an upper bound of a 50% prediction interval can answer a question like "*how long do we need to plan for, for three out of four calls like this?*" Similarly, the 80% interval's upper bound answers it for nine out of ten.
+
+:::
+
+</div>
+
+## Do the Intervals Deliver What They Promise?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We said that, if the modeling assumptions hold, 75% of responses should fall *below* the upper bound of a 50% interval, and 50% should fall *inside* it. Let's check using the validation data, grouped by predicted response time.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+calib <- mlr_fit |>
+  augment(validation) |>
+  bind_cols(mlr_fit |> predict(validation, type = "pred_int", level = 0.5)) |>
+  mutate(below_upper = response_time_min <= .pred_upper,
+         inside = response_time_min >= .pred_lower & response_time_min <= .pred_upper)
+
+calib |>
+  mutate(`Predicted Time (min)` = cut_number(.pred, n = 5)) |>
+  group_by(`Predicted Time (min)`) |>
+  summarize(`Calls` = n(),
+            `% Below Upper Bound` = 100 * mean(below_upper),
+            `% Inside Interval` = 100 * mean(inside)) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+calib <- mlr_fit |>
+  augment(validation) |>
+  bind_cols(mlr_fit |> predict(validation, type = "pred_int", level = 0.5)) |>
+  mutate(below_upper = response_time_min <= .pred_upper,
+         inside = response_time_min >= .pred_lower & response_time_min <= .pred_upper)
+
+calib |>
+  mutate(`Predicted Time (min)` = cut_number(.pred, n = 5)) |>
+  group_by(`Predicted Time (min)`) |>
+  summarize(`Calls` = n(),
+            `% Below Upper Bound` = 100 * mean(below_upper),
+            `% Inside Interval` = 100 * mean(inside)) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+```{r}
+#| include: false
+
+calib_below <- mean(calib$below_upper)
+calib_inside <- mean(calib$inside)
+```
+
+:::
+
+</div>
+
+## Do the Intervals Deliver What They Promise?
+
+<div style="font-size:15pt">
+
+We said that, if the modeling assumptions hold, 75% of responses should fall *below* the upper bound of a 50% interval, and 50% should fall *inside* it. Let's check using the validation data, grouped by predicted response time.
+
+```{r}
+#| echo: false
+#| eval: true
+
+calib <- mlr_fit |>
+  augment(validation) |>
+  bind_cols(mlr_fit |> predict(validation, type = "pred_int", level = 0.5)) |>
+  mutate(below_upper = response_time_min <= .pred_upper,
+         inside = response_time_min >= .pred_lower & response_time_min <= .pred_upper)
+
+calib |>
+  mutate(`Predicted Time (min)` = cut_number(.pred, n = 5)) |>
+  group_by(`Predicted Time (min)`) |>
+  summarize(`Calls` = n(),
+            `% Below Upper Bound` = 100 * mean(below_upper),
+            `% Inside Interval` = 100 * mean(inside)) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+```{r}
+#| include: false
+
+calib_below <- mean(calib$below_upper)
+calib_inside <- mean(calib$inside)
+```
+
+:::{.fragment}
+
+Overall, about `r round(100 * calib_below)`% of calls fell below the "75th percentile" bound and about `r round(100 * calib_inside)`% fell inside the "50%" interval. For the *shortest* predicted responses, the bound is far too conservative. For the *longest* predicted responses -- where we need the bound most -- it is too tight, and the central interval captures noticeably fewer than half of the calls.
+
+:::
+
+:::{.fragment}
+
+This is the constant variance and normality problem we saw last time, showing up in practice. The *nominal* meaning of an interval is only reliable when the model's assumptions are.
+
+:::
+
+</div>
+
+## What Can We Do About It?
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+The intervals from a linear model carry a promise that our assumptions don't quite support. A few directions we can go (we won't tackle these today):
+
+:::
+
++ **Better-behaved errors.** Transform the response (for example, with a logarithm) so that the spread is more even and the errors are more symmetric.
++ **Calibrate empirically.** Use the *validation* residuals, within groups of predicted response time, to build intervals that behave the way we want them to.
++ **Predict percentiles directly.** Use models designed to estimate percentiles (*quantile regression*) rather than inferring them from an average and a single spread.
++ **Be honest in communicating.** At minimum, report how well the intervals performed on validation data, rather than quoting their nominal levels.
+
+:::{.fragment}
+
+Whatever we do, the habit stays the same: **check that an interval does what it claims to do, using data the model hasn't seen.**
+
+:::
+
+</div>
+
+## Cautions When Using Predictions
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**Extrapolation:** The model has never seen a call 40 miles away -- the farthest call in our training data is `r round(max(train$distance_mi), 1)` miles. Yet it will happily give an answer:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+far_call <- tibble(
+  distance_mi = 40,
+  priority = 2,
+  station_units = 3,
+  active_incidents = 4,
+  short_crew = 0
+)
+
+far_call |>
+  bind_cols(
+    mlr_fit |> predict(far_call),
+    mlr_fit |> predict(far_call, type = "pred_int")
+  ) |>
+  rename(`Predicted Response Time (min)` = .pred,
+         `PI Lower` = .pred_lower,
+         `PI Upper` = .pred_upper) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+**Intervals Assume the Model Is Right:** They describe uncertainty *within* the model, not uncertainty *about* the model.
+
+:::
+
+:::{.fragment}
+
+**Associations Are Not Causes:** "What if we added a unit to this station?" can be answered with a counterfactual prediction, but it is not a guarantee. The model learned from observational data.
+
+:::
+
+:::{.fragment}
+
+**The World Changes:** A model reflects the conditions under which its training data were collected. New staffing models, road construction, or a growing city can all make a once-good model drift. Monitoring a model's performance on *new* data is part of using it responsibly.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, complete the following using our multiple linear regression model for EMS response times:
+
+:::
+
+1. Create two new calls that differ *only* in `short_crew` (0 versus 1). Make predictions for both. How would you interpret the difference? What are the limits on that interpretation?
+2. For one of your calls, obtain prediction intervals at the 50%, 80%, and 90% levels. Which percentile does each upper bound approximate?
+3. Suppose a service goal says: "*90% of calls like this one should be reached within 10 minutes.*" Use your 80% prediction interval to assess the goal. Would you trust the answer? Why or why not?
+4. How could you use the *validation* data to check your answer to the previous question?
+
+</div>
+
+## Summary
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+A good interpretation of a coefficient has *units*, *direction and size*, *hedges* ("on average," "associated with"), *context* ("holding the other predictors fixed"), and *uncertainty*.
+
+:::
+
+:::{.fragment}
+
+**In the *statistical learning* setting**, a surprising result is a prompt to *dig deeper*, not to choose between the math and our intuition. Bill depth looked negatively associated with body mass on its own, but the association changed direction and was no longer statistically significant once flipper length was in the model -- a reminder that coefficients depend on the other terms. We can use models to make predictions and counterfactuals for new observations, with confidence intervals for averages and prediction intervals for individuals -- but we must watch out for extrapolation, including the kind that hides among several predictors.
+
+:::
+
+:::{.fragment}
+
+**In the *machine learning* setting**, we used our best model to make predictions for new EMS calls. Confidence intervals describe *averages* and are of little use for individual calls. Prediction intervals describe *individuals*, and their upper bounds correspond to *conditional percentiles* -- such as the 75th percentile for a 50% interval -- *if* the model's assumptions hold. We found that they only roughly do, so intervals should be checked against validation data before we rely on them.
+
+:::
+
+:::{.fragment}
+
+**The common thread:** A model is only as trustworthy as our understanding of what it can and can't tell us.
+
+:::
+
+</div>
+
+## Next Time...
+
+<center> 
+
+<font size="120pt"><br/> Our First Exam
+</font>
+
+</center>

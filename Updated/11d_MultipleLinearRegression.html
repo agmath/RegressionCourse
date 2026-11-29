@@ -11,7 +11,7 @@
   <meta name="generator" content="quarto-1.5.43">
 
   <meta name="author" content="Dr.&nbsp;Gilbert">
-  <meta name="dcterms.date" content="2026-11-28">
+  <meta name="dcterms.date" content="2026-11-29">
   <title>Multiple Linear Regression</title>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -416,7 +416,7 @@ Dr.&nbsp;Gilbert
 </div>
 </div>
 
-  <p class="date">November 28, 2026</p>
+  <p class="date">November 29, 2026</p>
 </section>
 <section class="slide level2">
 
@@ -1447,6 +1447,8 @@ a:visited {
 <div class="column" style="width:50%;">
 <div class="fragment">
 <p><strong>Multicollinearity:</strong> Variance inflation factors (VIFs) measure how much each term’s standard error is inflated by overlap with the other terms. Values above about 5 to 10 are cause for concern.</p>
+</div>
+<div class="fragment">
 <div class="cell">
 <div class="sourceCode cell-code" id="cb11"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href=""></a>lr_fit <span class="sc">|&gt;</span> </span>
 <span id="cb11-2"><a href=""></a>  <span class="fu">extract_fit_engine</span>() <span class="sc">|&gt;</span></span>
@@ -1477,11 +1479,15 @@ a:visited {
 
 </div>
 </div>
+</div>
+<div class="fragment">
 <p>Both VIFs are essentially 1, so there is no concern here. (Flipper length did overlap with the bill measurements in the full model – one reason those terms added little.)</p>
 </div>
 </div><div class="column" style="width:50%;">
 <div class="fragment">
 <p><strong>Influential Observations:</strong> Cook’s distance measures how much the fit would change if an observation were removed.</p>
+</div>
+<div class="fragment">
 <div class="cell">
 <div class="sourceCode cell-code" id="cb12"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href=""></a>lr_fit <span class="sc">|&gt;</span></span>
 <span id="cb12-2"><a href=""></a>  <span class="fu">extract_fit_engine</span>() <span class="sc">|&gt;</span></span>
@@ -1526,6 +1532,8 @@ a:visited {
 
 </div>
 </div>
+</div>
+<div class="fragment">
 <p>The largest Cook’s distance is only about 0.035, far below common concern thresholds (like <span class="math inline">\(0.5\)</span> or <span class="math inline">\(1\)</span>). No single penguin is driving our results.</p>
 </div>
 </div>
@@ -1606,7 +1614,7 @@ a:visited {
 <p>The <code>sigma</code> value indicates that, on the data our model was trained on, our typical residual (prediction error) is approximately 385.3 grams.</p>
 </div>
 <div class="fragment">
-<p><strong>Compared to Simple Linear Regression:</strong> Using flipper length alone, the adjusted R-squared was 75.8% and <code>sigma</code> was 394.3 grams. Adding <code>year</code> helped, but only a little.</p>
+<p><strong>Compared to Simple Linear Regression:</strong> Using flipper length alone, the adjusted R-squared was 75.8% and <code>sigma</code> was 394.3 grams. By comparing these values to the corresponding entries in the global model metrics table, we see that adding <code>year</code> helped, but only a little.</p>
 </div>
 </div>
 </section>
@@ -1775,6 +1783,8 @@ a:visited {
 <div class="column" style="width:50%;">
 <div class="fragment" data-fragment-index="2">
 <p><strong>Watch out for leakage.</strong> Three columns in this data set are <em>components</em> of the response:</p>
+</div>
+<div class="fragment" data-fragment-index="3">
 <div class="cell">
 <div class="sourceCode cell-code" id="cb13"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href=""></a>ems <span class="sc">|&gt;</span></span>
 <span id="cb13-2"><a href=""></a>  <span class="fu">mutate</span>(<span class="at">rebuilt =</span> (dispatch_sec <span class="sc">+</span> turnout_sec)<span class="sc">/</span><span class="dv">60</span> <span class="sc">+</span> </span>
@@ -1802,12 +1812,14 @@ a:visited {
 </div>
 <p>The response time is <em>exactly</em> <code>dispatch_sec</code> plus <code>turnout_sec</code> (converted to minutes) plus <code>travel_min</code>, up to rounding. A model using them would look fantastic and be useless – we won’t know them until after the call is over.</p>
 </div>
-<div class="fragment" data-fragment-index="4">
+<div class="fragment" data-fragment-index="6">
 <p>Handling missing values is a topic for later. For now we’ll stick to predictors that are complete.</p>
 </div>
 </div><div class="column" style="width:50%;">
-<div class="fragment" data-fragment-index="3">
+<div class="fragment" data-fragment-index="4">
 <p><strong>Watch out for missing values.</strong> Some potential predictors have missing observations:</p>
+</div>
+<div class="fragment" data-fragment-index="5">
 <div class="cell">
 <div class="sourceCode cell-code" id="cb14"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb14-1"><a href=""></a>ems <span class="sc">|&gt;</span></span>
 <span id="cb14-2"><a href=""></a>  <span class="fu">select</span>(distance_mi, priority, station_units, </span>

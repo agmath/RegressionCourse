@@ -1089,6 +1089,10 @@ The residuals look approximately normal, with perhaps a slight right skew. The Q
 
 **Multicollinearity:** Variance inflation factors (VIFs) measure how much each term's standard error is inflated by overlap with the other terms. Values above about 5 to 10 are cause for concern.
 
+:::
+
+:::{.fragment}
+
 ```{r}
 #| echo: true
 #| eval: true
@@ -1101,6 +1105,10 @@ lr_fit |>
   kable_styling(font_size = 16)
 ```
 
+:::
+
+:::{.fragment}
+
 Both VIFs are essentially 1, so there is no concern here. (Flipper length did overlap with the bill measurements in the full model -- one reason those terms added little.)
 
 :::
@@ -1112,6 +1120,10 @@ Both VIFs are essentially 1, so there is no concern here. (Flipper length did ov
 :::{.fragment}
 
 **Influential Observations:** Cook's distance measures how much the fit would change if an observation were removed.
+
+:::
+
+:::{.fragment}
 
 ```{r}
 #| echo: true
@@ -1135,6 +1147,10 @@ cooks_max <- lr_fit |>
   cooks.distance() |>
   max()
 ```
+
+:::
+
+:::{.fragment}
 
 The largest Cook's distance is only about `r round(cooks_max, 3)`, far below common concern thresholds (like $0.5$ or $1$). No single penguin is driving our results.
 
@@ -1225,7 +1241,7 @@ The `sigma` value indicates that, on the data our model was trained on, our typi
 
 :::{.fragment}
 
-**Compared to Simple Linear Regression:** Using flipper length alone, the adjusted R-squared was `r round(100 * slr_pen_glance$adj.r.squared, 1)`% and `sigma` was `r round(slr_pen_glance$sigma, 1)` grams. Adding `year` helped, but only a little.
+**Compared to Simple Linear Regression:** Using flipper length alone, the adjusted R-squared was `r round(100 * slr_pen_glance$adj.r.squared, 1)`% and `sigma` was `r round(slr_pen_glance$sigma, 1)` grams. By comparing these values to the corresponding entries in the global model metrics table, we see that adding `year` helped, but only a little.
 
 :::
 
@@ -1363,6 +1379,10 @@ Our objective is to predict response time *from the instant a 911 call is placed
 
 **Watch out for leakage.** Three columns in this data set are *components* of the response:
 
+:::
+
+:::{.fragment fragment-index=3}
+
 ```{r}
 #| echo: true
 #| eval: true
@@ -1380,7 +1400,7 @@ The response time is *exactly* `dispatch_sec` plus `turnout_sec` (converted to m
 
 :::
 
-:::{.fragment fragment-index=4}
+:::{.fragment fragment-index=6}
 
 Handling missing values is a topic for later. For now we'll stick to predictors that are complete.
 
@@ -1390,9 +1410,13 @@ Handling missing values is a topic for later. For now we'll stick to predictors 
 
 :::{.column width="50%"}
 
-:::{.fragment fragment-index=3}
+:::{.fragment fragment-index=4}
 
 **Watch out for missing values.** Some potential predictors have missing observations:
+
+:::
+
+:::{.fragment fragment-index=5}
 
 ```{r}
 #| echo: true

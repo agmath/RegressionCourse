@@ -1,0 +1,1925 @@
+---
+title: "Including Categorical Predictors in Models"
+author: Dr. Gilbert
+format: 
+  revealjs:
+    smaller: true
+date: today
+date-format: long
+theme: serif
+incremental: true
+---
+
+```{r global-options, include=FALSE}
+library(tidyverse)
+library(tidymodels)
+library(palmerpenguins)
+library(patchwork)
+library(kableExtra)
+tidymodels_prefer()
+
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+
+# Two penguins are missing all of their measurements -- we set them aside
+penguins <- palmerpenguins::penguins |>
+  mutate(flipper_length_mm = as.numeric(flipper_length_mm),
+         body_mass_g = as.numeric(body_mass_g)) |>
+  drop_na(body_mass_g, flipper_length_mm, bill_length_mm, bill_depth_mm, year)
+
+ems <- read_csv("https://raw.githubusercontent.com/agmath/RegressionCourse/refs/heads/main/Updated/ems_response_times.csv")
+
+options(kable_styling_bootstrap_options = c("hover", "striped"))
+options(knitr.kable.NA = "--")
+options(scipen = 999)
+
+# Helpers for formatting model output compactly on slides
+fmt_p <- function(p){
+  ifelse(is.na(p), "--", ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p)))
+}
+
+show_glance <- function(fit, size = 14){
+  fit |>
+    glance() |>
+    select(r.squared, adj.r.squared, sigma, statistic, p.value, df.residual, nobs) |>
+    mutate(p.value = fmt_p(p.value)) |>
+    kable(digits = 3) |>
+    kable_styling(font_size = size)
+}
+
+show_tidy <- function(fit, size = 15, conf.int = FALSE){
+  fit |>
+    tidy(conf.int = conf.int) |>
+    mutate(p.value = fmt_p(p.value)) |>
+    kable(digits = 3) |>
+    kable_styling(font_size = size)
+}
+
+#Set ggplot base theme
+theme_set(theme_bw(base_size = 14))
+```
+
+```{css}
+code.sourceCode {
+  font-size: 1.3em;
+  /* or try font-size: xx-large; */
+}
+
+a {
+  color: purple;
+}
+
+a:link {
+  color: purple;
+}
+
+a:visited {
+  color: purple;
+}
+```
+
+## The Highlights
+
+<div style="font-size:18pt">
+
++ How do we get categorical information into a model that only knows how to add and multiply?
+
+::::{.columns}
+
+:::{.column width="50%"}
+
++ The Statistical Learning Setting
+
+  + What are our options for encoding a categorical predictor?
+  + Why do we drop a level -- and does the choice of level matter?
+  + How is ANOVA just a regression model?
+  + How do we get `{recipes}` to do the encoding for us?
+  + What happens when a predictor has missing values?
+
+:::
+
+:::{.column width="50%"}
+
++ The Machine Learning Setting
+
+  + Which numbers are really categories?
+  + What do we do with missing, rare, and brand new levels?
+  + Do categorical predictors improve predictions on data the model hasn't seen?
+  + Where can predictions quietly go wrong?
+
+:::
+
+::::
+
+:::{.fragment}
+
+**Note:** Interpreting the *coefficients* of models with categorical predictors is the topic of our next discussion. Today is about getting categorical variables *into* our models.
+
+:::
+
+</div>
+
+## Some Reminders and a Clarification
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+As a reminder, we're reusing the `penguins` data each day for convenience.
+
+:::
+
+:::{.fragment}
+
+In a real statistical learning setting, we would propose a ***single*** model form that tests a pre-determined series of hypotheses about the associations between the available explanatory variables and the outcome.
+
+:::
+
+:::{.fragment}
+
+Continuing to test multiple hypothesized model forms on the same data is a form of *data snooping* or *p-hacking*, which are unethical practices. We do so here only for convenience and continuity and each day should be treated as a "new researcher" coming to our statistical learning scenario with a more sophisticated background.
+
+:::
+
+</div>
+
+## A New Hypothesis
+
+<div style="font-size:17pt">
+
+::::{.columns}
+
+:::{.column width="60%"}
+
+:::{.fragment}
+
+Earlier in our semester, we hypothesized that penguin body mass was linearly associated with bill depth.
+
+$$\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{bill depth}\right)$$
+
+:::
+
+:::{.fragment}
+
+We may have expected deeper bills to be associated with more massive penguins because a deeper bill allows the ingestion of larger prey.
+
+:::
+
+:::{.fragment}
+
+The linear model we fit didn't reflect that though.
+
+:::
+
+:::
+
+:::{.column width="40%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+
+penguins |>
+  ggplot() +
+  geom_point(aes(x = bill_depth_mm, y = body_mass_g)) + 
+  geom_smooth(aes(x = bill_depth_mm, y = body_mass_g),
+              method = "lm", se = FALSE)
+
+lr_spec <- linear_reg() 
+lr_rec <- recipe(body_mass_g ~ bill_depth_mm, data = penguins)
+lr_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(lr_rec)
+lr_fit <- lr_wf |>
+  fit(penguins)
+
+lr_fit |>
+  tidy() |>
+  kable() |>
+  kable_styling(font_size = 14)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**New Hypotheses:** We expect that species and bill depth are both associated with penguin body mass and assume today that the two explanatory variables impact body mass independently of one another.
+
+:::
+
+:::{.fragment}
+
+**Updated Model Form:** We'll need to do some work before we can write this one down. Linear regression models depend on multiplication and addition, but how do we multiply the observed value of a categorical variable by a model coefficient?
+
+:::
+
+:::{.fragment}
+
+Today's discussion will take a different trajectory than our previous discussions on modeling. We'll spend time motivating how categorical explanatory variables can be included in models before attempting to fit the model corresponding to the hypotheses above.
+
+:::
+
+</div>
+
+## Motivation
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.5
+#| fig.width: 12
+
+p_all <- penguins |>
+  ggplot(aes(x = bill_depth_mm, y = body_mass_g)) +
+  geom_point() +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE, color = "blue") +
+  labs(title = "All Penguins, One Line",
+       x = "Bill Depth (mm)",
+       y = "Body Mass (g)")
+
+p_species <- penguins |>
+  ggplot(aes(x = bill_depth_mm, y = body_mass_g)) +
+  geom_point(aes(color = species)) +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE, color = "blue") +
+  labs(title = "The Same Line, with Species Revealed",
+       x = "Bill Depth (mm)",
+       y = "Body Mass (g)",
+       color = "Species")
+
+p_all | p_species
+```
+
+:::
+
+:::{.fragment}
+
+The plot on the left looks like a single cloud of points, and the line treats it that way. The plot on the right reveals *groups* that the model knows nothing about.
+
+:::
+
+:::{.fragment}
+
+We often have categorical information -- species, treatment group, sex, condition, school -- that we'd like our models to take advantage of. Can we include a categorical variable like `species` in a model?
+
+:::
+
+</div>
+
+## Statistical Learning Reminders
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+We've defined the statistical learning setting to be one where we come to our modeling scenarios with a pre-determined model form and our primary goal is *inference* (interpretation).
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're still using the penguins observed near Palmer Research Station in Antarctica. Several of the variables are *categorical*:
+
+:::
+
+:::{.fragment}
+
+```{r}
+penguins |>
+  #select(species, island, sex, year, flipper_length_mm, body_mass_g) |>
+  head() |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+**Objective:** Today we'll focus on how categorical variables enter a model. We'll also keep our promise to treat `year` as the categorical variable that it really is.
+
+:::
+
+</div>
+
+## Models Need Numbers
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+Linear regression models depend on *multiplication* and *addition*. Those operations are not meaningful for categories like *Adelie*, *Torgersen*, or *red*.
+
+:::
+
+:::{.fragment}
+
+Suppose we try to use species to explain body mass:
+
+$$\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{species}\right)$$
+
+:::
+
+:::{.fragment}
+
+How would we evaluate this model for, say, a Chinstrap penguin?
+
+:::
+
+:::{.fragment}
+
+\begin{align} \mathbb{E}\left[\text{body mass}\right] &= \beta_0 + \beta_1\cdot\left(\text{Chinstrap}\right)\\
+&= \text{???}
+\end{align}
+
+:::
+
+:::{.fragment}
+
+We need some way to *convert* categories into numeric quantities that our models can consume. There are two main strategies.
+
+:::
+
+</div>
+
+## Strategy 1: Ordinal Scoring
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+We can assign each category a number -- an *ordinal score*.
+
+:::
+
+::::{.columns}
+
+:::{.column width="40%"}
+
+:::{.fragment}
+
+| Species | Score |
+|---|---|
+| Adelie | 1 |
+| Chinstrap | 2 |
+| Gentoo | 3 |
+
+:::
+
+:::
+
+:::{.column width="60%"}
+
+:::{.fragment}
+
+**Advantages:**
+
++ Only one $\beta$-coefficient is required
++ Can accommodate and model *rankings* between levels
+
+:::
+
+:::{.fragment}
+
+**Drawbacks:**
+
++ Imposes an ordering on the categories
++ Enforces relationships between effect sizes -- the step from level 1 to level 2 is assumed to be the *same size* as the step from level 2 to level 3
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+Scoring only makes sense when the levels have a **natural order** and equal spacing is plausible. A species has no natural order, so scoring is a poor choice here. A survey item with levels from *Disagree* to *Strongly Agree* is a different story -- and that's exactly how Likert-scale data are often treated.
+
+:::
+
+</div>
+
+## Ordinal Scoring in a `recipe()`
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+In the `{tidymodels}` framework, converting a categorical column into numbers is a *feature-engineering* step. Feature-engineering steps are appended to a `recipe()`. The `step_ordinalscore()` step converts an *ordered* factor into numeric scores:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+#| code-line-numbers: "|1-5|3|4|10-11|"
+
+survey <- tibble(
+  response = factor(c("Disagree", "Neutral", "Agree", "Strongly Agree", "Neutral"),
+                    levels = c("Disagree", "Neutral", "Agree", "Strongly Agree"),
+                    ordered = TRUE)
+)
+
+survey |>
+  rename(original = response) |>
+  bind_cols(
+    recipe(~ response, data = survey) |>
+      step_ordinalscore(response) |>
+      prep() |>
+      bake(new_data = NULL) |>
+      rename(score = response)
+  ) |>
+  kable() |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+::::{.columns}
+
+:::{.column width="40%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+survey <- tibble(
+  response = factor(c("Disagree", "Neutral", "Agree", "Strongly Agree", "Neutral"),
+                    levels = c("Disagree", "Neutral", "Agree", "Strongly Agree"),
+                    ordered = TRUE)
+)
+
+survey |>
+  rename(original = response) |>
+  bind_cols(
+    recipe(~ response, data = survey) |>
+      step_ordinalscore(response) |>
+      prep() |>
+      bake(new_data = NULL) |>
+      rename(score = response)
+  ) |>
+  kable() |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+:::{.column width="60%"}
+
+:::{.fragment}
+
+The levels become the scores $1, 2, 3, 4$ -- in the order we specified.
+
+:::
+
+:::{.fragment}
+
+Note that the code shown above is not actually what it will take to encode/score categorical explanatory variables into models. The actual code will be much simpler.
+
+:::
+
+:::{.fragment}
+
+The code shown here is simply to be able to view the encodings.
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Strategy 2: Dummy Variables
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+We can use *indicator* variables to encode the category. Each level gets its own column, containing a $1$ when an observation has that level, and a $0$ otherwise. This is called a *one-hot encoding*.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+onehot_rec <- recipe(~ species, data = penguins) |>
+  step_dummy(species, one_hot = TRUE)
+
+penguins |>
+  select(species) |>
+  bind_cols(onehot_rec |> prep() |> bake(new_data = NULL)) |>
+  group_by(species) |>
+  slice_head(n = 2) |>
+  ungroup() |>
+  kable() |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+The new columns replace the original `species` variable -- the model no longer needs it. But we don't need *every* indicator column either...
+
+:::
+
+</div>
+
+## Dummy Encoding: Dropping a Level
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+If we know that a penguin is *not* Chinstrap and *not* Gentoo, then it must be Adelie. The `species_Adelie` column is redundant. A *dummy encoding* drops one level and keeps the rest.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+dummy_rec <- recipe(~ species, data = penguins) |>
+  step_dummy(species)
+
+penguins |>
+  select(species) |>
+  bind_cols(dummy_rec |> prep() |> bake(new_data = NULL)) |>
+  group_by(species) |>
+  slice_head(n = 2) |>
+  ungroup() |>
+  kable() |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+::::{.columns}
+
+:::{.column width="40%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+dummy_rec <- recipe(~ species, data = penguins) |>
+  step_dummy(species)
+
+penguins |>
+  select(species) |>
+  bind_cols(dummy_rec |> prep() |> bake(new_data = NULL)) |>
+  group_by(species) |>
+  slice_head(n = 2) |>
+  ungroup() |>
+  kable() |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+:::{.column width="60%"}
+
+:::{.fragment}
+
+**Advantage:** Can model *different* effect sizes for each level.
+
+:::
+
+:::{.fragment}
+
+**Disadvantage:** Requires more $\beta$-coefficients -- one *fewer* than the number of levels.
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Why Drop a Level?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+What if we *don't* drop a level, and give our model the whole one-hot encoding? The three indicator columns always add up to $1$ -- exactly the same as the intercept's column of ones. Each column is *perfectly predictable* from the others.
+
+:::
+
+::::{.columns}
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+trap_rec <- recipe(body_mass_g ~ species, 
+                   data = penguins) |>
+  step_dummy(species, one_hot = TRUE)
+
+trap_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(trap_rec)
+
+trap_fit <- trap_wf |>
+  fit(penguins)
+```
+
+:::
+
+:::
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+trap_fit |>
+  tidy()
+```
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(trap_fit, size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+R can't separate the effects of perfectly redundant columns, so it reports `NA` for one of them. This is sometimes called the *dummy variable trap* -- it's the multicollinearity problem we've discussed before. Dropping one level avoids it.
+
+:::
+
+</div>
+
+## Which Level Gets Dropped?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+By default, the *first* level of the factor is dropped. We call it the *baseline* (or *reference*) level. For `species`, the levels are ordered alphabetically, so *Adelie* is the baseline.
+
+:::
+
+:::{.fragment}
+
+But we can choose a different one. Let's make *Gentoo* the baseline and refit the model:
+
+```{r}
+#| echo: true
+#| eval: true
+
+penguins_gentoo <- penguins |>
+  mutate(species = fct_relevel(species, "Gentoo"))
+
+anova_gentoo_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ species, data = penguins_gentoo) |>
+               step_dummy(species)) |>
+  fit(penguins_gentoo)
+```
+
+:::
+
+:::{.fragment}
+
+The two models use different indicator columns:
+
+```{r}
+#| echo: false
+#| eval: true
+
+#Just for table output below--ANOVA introduced later
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+
+anova_rec <- recipe(body_mass_g ~ species, 
+                    data = penguins) |>
+  step_dummy(species)
+
+anova_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(anova_rec)
+
+anova_fit <- anova_wf |>
+  fit(penguins)
+
+#Comparison Table
+tibble(
+  `Baseline Level` = c("Adelie", "Gentoo"),
+  `Coefficients Estimated` = c(
+    paste(names(coef(extract_fit_engine(anova_fit))), collapse = ", "),
+    paste(names(coef(extract_fit_engine(anova_gentoo_fit))), collapse = ", ")
+  )
+) |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+But the models are *equivalent*. They have the same global performance:
+
+```{r}
+#| echo: false
+#| eval: true
+
+bind_rows(
+  anova_fit |> glance() |> mutate(`Baseline Level` = "Adelie"),
+  anova_gentoo_fit |> glance() |> mutate(`Baseline Level` = "Gentoo")
+) |>
+  select(`Baseline Level`, r.squared, sigma, statistic, p.value) |>
+  mutate(p.value = fmt_p(p.value)) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+The choice of baseline doesn't change the model's *fit* or its *predictions* -- it changes how the model is *parameterized*. That will matter a great deal for interpretation, which is what we'll talk about next time.
+
+:::
+
+</div>
+
+## ANOVA Is a Regression Model
+
+<div style="font-size:14pt">
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment fragment-index=1}
+
+Does penguin body mass vary by species? In an ANOVA, we'd test:
+
+$$\begin{array}{lcl} H_0 & : & \mu_{\text{Adelie}} = \mu_{\text{Chinstrap}} = \mu_{\text{Gentoo}}\\
+H_a & : & \text{At least one species has a different average body mass}\end{array}$$
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment fragment-index=2}
+
+The corresponding regression model is 
+
+$$\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{species_Chinstrap}\right) + \beta_2\cdot\left(\text{species_Gentoo}\right)$$
+
+:::
+
+:::{.fragment fragment-index=3}
+
+Where $\beta_0$ is the average body mass for Adelie penguins while $\beta_1$ and $\beta_2$ are *adjustments* from that body mass for Chinstrap and Gentoos, respectively.
+
+:::
+
+:::
+
+::::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment fragment-index=4}
+
+<center>**The ANOVA Table**</center>
+
+```{r}
+#| echo: true
+#| eval: false
+
+aov(body_mass_g ~ species, data = penguins) |>
+  tidy()
+```
+
+```{r}
+#| echo: false
+#| eval: true
+
+aov(body_mass_g ~ species, data = penguins) |>
+  tidy() |>
+  mutate(p.value = fmt_p(p.value)) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 15)
+```
+
+:::
+
+:::{.fragment fragment-index=6}
+
+```{r}
+#| echo: true
+#| eval: false
+
+anova_fit |>
+  glance() |>
+  kable()
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment fragment-index=5}
+
+<center>**A Dummy-Encoded Regression Model**</center>
+
+```{r}
+#| echo: true
+#| eval: true
+
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+
+anova_rec <- recipe(body_mass_g ~ species, 
+                    data = penguins) |>
+  step_dummy(species)
+
+anova_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(anova_rec)
+
+anova_fit <- anova_wf |>
+  fit(penguins)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment fragment-index=6}
+
+```{r}
+#| echo: false
+#| eval: true
+
+anova_fit |>
+  glance() |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment fragment-index=7}
+
+The F-statistic and p-value from the *global test for model utility* are the same as those from the ANOVA table. A linear regression model with a single categorical predictor *is* an ANOVA.
+
+:::
+
+</div>
+
+## Combining Categorical and Numerical Predictors
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Let's build a model that corresponds to the plot we began with, using both bill depth (numerical) and species (categorical).
+
+:::
+
+:::{.fragment}
+
+From what we've discovered, that model will be of the form:
+
+$$\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{bill depth}\right) + \beta_2\cdot\left(\text{species_Chinstrap}\right) + \beta_3\cdot\left(\text{species_Gentoo}\right)$$
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+sbl_rec <- recipe(
+  body_mass_g ~ bill_depth_mm + species, 
+                  data = penguins) |>
+  step_dummy(species)
+
+sbl_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(sbl_rec)
+
+sbl_fit <- sbl_wf |>
+  fit(penguins)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+We can look at the data that our model actually *sees* after the recipe has done its work:
+
+```{r}
+#| echo: true
+#| eval: false
+
+sbl_rec |>
+  prep() |>
+  bake(new_data = NULL) |>
+  head(n = 2) |>
+  kable()
+```
+
+```{r}
+#| echo: false
+#| eval: true
+
+sbl_rec |>
+  prep() |>
+  bake(new_data = NULL) |>
+  head(n = 2) |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+The categorical variable has been replaced by indicator columns, and the numerical predictor passes through untouched. From here, the model is fit just like any other multiple linear regression model.
+
+:::
+
+</div>
+
+## What Did the Model Do?
+
+<div style="font-size:15pt">
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+sbl_fit |>
+  tidy() |>
+  kable()
+```
+
+```{r}
+#| echo: false
+#| eval: true
+
+sbl_fit |>
+  tidy() |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.8
+#| fig.width: 8
+
+line_data <- crossing(
+  bill_depth_mm = seq(min(penguins$bill_depth_mm), 
+                      max(penguins$bill_depth_mm), 
+                      length.out = 100),
+  species = levels(penguins$species)
+)
+
+line_data <- sbl_fit |>
+  augment(line_data)
+
+ggplot() +
+  geom_point(data = penguins,
+             aes(x = bill_depth_mm, y = body_mass_g, color = species),
+             alpha = 0.5) +
+  geom_line(data = line_data,
+            aes(x = bill_depth_mm, y = .pred, color = species),
+            linewidth = 1.5) +
+  labs(x = "Bill Depth (mm)",
+       y = "Body Mass (g)",
+       color = "Species")
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+The model gives us a *separate*, parallel line for each species. Including a categorical predictor has produced one line per level.
+
+:::
+
+:::{.fragment}
+
+Compare this to the plot we started with. The single line sloped *down*. Within each species, the lines slope *up*. We'll make sense of that, and of what the other differences between these lines mean, when we discuss interpretation next time.
+
+:::
+
+</div>
+
+## Another Numerical Variable That's Really Categorical
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We've been treating `year` as a number. But the only values in our data are `r paste(sort(unique(penguins$year)), collapse = ", ")` -- it's really a *categorical* variable. The `step_num2factor()` step converts numbers to a factor.
+
+:::
+
+::::{.columns}
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+year_num_rec <- recipe(body_mass_g ~ flipper_length_mm + year, 
+                       data = penguins)
+
+year_cat_rec <- recipe(body_mass_g ~ flipper_length_mm + year, 
+                       data = penguins) |>
+  step_num2factor(year, 
+                  transform = \(x) x - 2006,
+                  levels = c("2007", "2008", "2009")) |>
+  step_dummy(year)
+```
+
+```{r}
+#| echo: true
+#| eval: true
+
+year_num_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(year_num_rec) |>
+  fit(penguins)
+
+year_cat_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(year_cat_rec) |>
+  fit(penguins)
+```
+
+:::
+
+:::
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+tibble(
+  Model = c("Year as a number", "Year as a category"),
+  Coefficients = c(nrow(tidy(year_num_fit)), nrow(tidy(year_cat_fit))),
+  `Adjusted R-squared` = c(glance(year_num_fit)$adj.r.squared, 
+                           glance(year_cat_fit)$adj.r.squared),
+  sigma = c(glance(year_num_fit)$sigma, glance(year_cat_fit)$sigma)
+) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+Treating `year` as a category costs us an extra coefficient. For these data, the fit is essentially unchanged. A numeric `year` forces the change from 2007 to 2008 to be the same as the change from 2008 to 2009. A categorical `year` doesn't. We'll see why that distinction matters when we interpret these models.
+
+:::
+
+</div>
+
+## Missing Values in a Categorical Predictor
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+The `sex` variable has missing values for some penguins.
+
+```{r}
+#| echo: false
+#| eval: true
+
+penguins |>
+  count(sex) |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+::::{.columns}
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+sex_rec <- recipe(
+  body_mass_g ~ flipper_length_mm + sex, 
+                  data = penguins) |>
+  step_dummy(sex)
+
+sex_unknown_rec <- recipe(
+  body_mass_g ~ flipper_length_mm + sex, 
+                          data = penguins) |>
+  step_unknown(sex) |>
+  step_dummy(sex)
+```
+
+```{r}
+#| echo: true
+#| eval: true
+
+sex_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(sex_rec) |>
+  fit(penguins)
+
+sex_unknown_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(sex_unknown_rec) |>
+  fit(penguins)
+```
+
+:::
+
+:::
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+tibble(
+  Approach = c("Do nothing", "`step_unknown()`"),
+  `Penguins Used in the Model` = c(glance(sex_fit)$nobs, glance(sex_unknown_fit)$nobs)
+) |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+If we do nothing, `lm()` quietly *drops* every penguin with a missing `sex` -- we've lost observations without any warning. The `step_unknown()` step turns missing values into an `unknown` level that gets its own indicator column, so every penguin stays in the model.
+
+:::
+
+:::{.fragment}
+
+Neither is automatically right. Dropping rows is only safe if the missingness is unrelated to what we're studying, and a tiny `unknown` group won't support reliable conclusions. The first question should be: *why* are these values missing?
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, explore the `island` variable as a predictor of penguin body mass, alongside flipper length.
+
+:::
+
+1. How many levels does `island` have? How many penguins are in each?
+2. Build a model for body mass using flipper length and island. Use `prep()` and `bake()` to look at the data the model actually sees. How many indicator columns were created? Which island is the baseline?
+3. Change the baseline to a different island and refit. Verify that the global model metrics haven't changed.
+4. Give your model the full one-hot encoding of `island`. What happens?
+5. Compare your model's adjusted R-squared to that of the flipper-length-only model.
+
+:::{.fragment}
+
+We'll hold off on interpreting the coefficients until next time!
+
+:::
+
+</div>
+
+## Machine Learning Reminders
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+We've defined the machine learning setting to be one where we come to our modeling scenarios from an exploratory standpoint and where our primary goal is *prediction*.
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're using data on emergency medical response times, and our objective is to predict how long an EMS team will take to arrive on the scene of an emergency, from the instant a 911 call is placed. This data set has *many* categorical variables:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+ems |>
+  select(day_of_week, station_id, staffing_model, zone, road_type, call_type, precip_type) |>
+  pivot_longer(everything(), names_to = "Variable", values_to = "level") |>
+  group_by(Variable) |>
+  summarize(Levels = n_distinct(level, na.rm = TRUE),
+            `Missing Values` = sum(is.na(level))) |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+So far, our best models have used only *numerical* predictors. Today we'll see whether categorical predictors can help us predict better -- and what can go wrong when we use them.
+
+:::
+
+</div>
+
+## Splitting the Data
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+We'll split the data in *exactly* the same way we did last time -- same seed, same proportions -- so that comparisons with our earlier models are fair.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+```
+
+:::
+
+:::{.fragment}
+
+As always, the `test` set stays locked away, and any exploration happens on the `train`ing data only.
+
+:::
+
+</div>
+
+## Numbers That Are Really Categories
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Some variables are *coded* as numbers but behave like categories. We've been treating `priority` (1, 2, or 3) and `hour` (0 through 23) as numeric. Let's look at how the average response time behaves across their values, in the `train`ing data:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.5
+#| fig.width: 12
+
+p_hour <- train |>
+  group_by(hour) |>
+  summarize(avg = mean(response_time_min)) |>
+  ggplot(aes(x = hour, y = avg)) +
+  geom_line(color = "grey60") +
+  geom_point(size = 3) +
+  labs(title = "Average Response Time by Hour",
+       x = "Hour of the Day",
+       y = "Average Response Time (min)")
+
+p_priority <- train |>
+  group_by(priority) |>
+  summarize(avg = mean(response_time_min)) |>
+  ggplot(aes(x = priority, y = avg)) +
+  geom_line(color = "grey60") +
+  geom_point(size = 3) +
+  scale_x_continuous(breaks = 1:3) +
+  labs(title = "Average Response Time by Priority",
+       x = "Priority",
+       y = "Average Response Time (min)")
+
+p_hour | p_priority
+```
+
+:::
+
+:::{.fragment}
+
+**Priority:** The average response time rises in nearly equal steps from level to level. Treating `priority` as an ordinal *score* is reasonable here -- the equal spacing that scoring assumes looks plausible.
+
+:::
+
+:::{.fragment}
+
+**Hour:** The average response time is *not* a straight-line function of the hour. It bumps up in the morning, dips in the middle of the day, and comes back up in the evening. A single numeric `hour` coefficient can't capture that pattern, but treating each hour as its *own category* can.
+
+:::
+
+</div>
+
+## Handling Messy Categories
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Real categorical variables are messy. Let's look at two of them in the `train`ing data:
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+train |>
+  count(precip_type) |>
+  mutate(`Percent` = 100 * n / sum(n)) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+train |>
+  count(road_type) |>
+  mutate(`Percent` = 100 * n / sum(n)) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+Some observations are **missing** their value. Some levels are **rare** (freezing rain makes up well under 1% of calls, and a model has very little to learn from it). And once we put a model into use, we may encounter levels that it has **never seen**.
+
+:::
+
+:::{.fragment}
+
+Each of these problems has a feature-engineering step:
+
+:::
+
++ `step_unknown()` -- replace missing values with an `unknown` level
++ `step_other()` -- pool infrequent levels into an `other` level
++ `step_novel()` -- reassign previously unseen levels to a `new` level
++ `step_dummy()` -- encode the (now cleaned-up) levels as indicator variables
++ `step_zv()` -- remove columns that never vary (like an indicator for a level that never occurs)
+
+:::{.fragment}
+
+**Order matters!** First we *create* the levels we need (`unknown`, `new`), then *pool* the rare ones (`other`), and only then *encode* (`dummy`).
+
+:::
+
+</div>
+
+## Building the Recipes
+
+<div style="font-size:14pt">
+
+:::{.fragment}
+
+We'll start with a recipe that includes the categorical predictors.
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+<center>**Hour as Numerical**</center>
+
+```{r}
+#| echo: true
+#| eval: true
+
+hour_num_rec <- recipe(
+  response_time_min ~ distance_mi + priority + 
+    station_units + active_incidents + short_crew + 
+    road_type + precip_type + call_type + zone + 
+    staffing_model + day_of_week + hour, 
+  data = train) |>
+  step_unknown(road_type, precip_type) |>
+  step_novel(all_nominal_predictors()) |>
+  step_other(all_nominal_predictors(), 
+             threshold = 0.01) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors())
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+<center>**Hour As Categorical**</center>
+
+```{r}
+#| echo: true
+#| eval: true
+
+hour_cat_rec <- recipe(
+  response_time_min ~ distance_mi + priority + 
+    station_units + active_incidents + short_crew + 
+    road_type + precip_type + call_type + zone + 
+    staffing_model + day_of_week + hour, 
+  data = train) |>
+  step_num2factor(hour, transform = \(x) x + 1, 
+                  levels = as.character(0:23)) |>
+  step_unknown(road_type, precip_type) |>
+  step_novel(all_nominal_predictors()) |>
+  step_other(all_nominal_predictors(), 
+             threshold = 0.01) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors())
+```
+
+```{r}
+#| include: false
+
+no_hour_rec <- recipe(
+  response_time_min ~ distance_mi + priority + station_units + 
+    active_incidents + short_crew + road_type + precip_type + 
+    call_type + zone + staffing_model + day_of_week, 
+  data = train) |>
+  step_unknown(road_type, precip_type) |>
+  step_novel(all_nominal_predictors()) |>
+  step_other(all_nominal_predictors(), threshold = 0.01) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors())
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+The last recipe turns our 12 predictors into `r ncol(prep(hour_cat_rec) |> bake(new_data = NULL)) - 1` columns for the model to use -- all without us building a single indicator by hand. 
+
+:::
+
+:::{.fragment}
+
+I've also built a third recipe (`no_hour_rec`) that excludes hour altogether.
+
+:::
+
+</div>
+
+## Fitting and Comparing the Models
+
+<div style="font-size:14pt">
+
+:::{.fragment}
+
+We'll compare four models on the *validation* data, starting with last time's numeric-predictor benchmark:
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+
+fit_and_score <- function(rec){
+  workflow() |>
+    add_model(lr_spec) |>
+    add_recipe(rec) |>
+    fit(train) |>
+    augment(validation) |>
+    rmse(response_time_min, .pred) |>
+    pull(.estimate)
+}
+
+numeric_rec <- recipe(
+  response_time_min ~ distance_mi + priority +
+    station_units + active_incidents + 
+    short_crew, 
+                      data = train)
+
+perf_cat <- tibble(
+  Model = c("Benchmark: five numeric predictors",
+            "+ six categorical predictors",
+            "+ hour, as a number",
+            "+ hour, as 24 categories"),
+  `Validation RMSE` = c(fit_and_score(numeric_rec),
+                        fit_and_score(no_hour_rec),
+                        fit_and_score(hour_num_rec),
+                        fit_and_score(hour_cat_rec))
+)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+perf_cat |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+The categorical predictors improve our predictions, from `r sprintf("%.3f", perf_cat$"Validation RMSE"[1])` to `r sprintf("%.3f", perf_cat$"Validation RMSE"[2])` minutes. Adding `hour` as a *number* changes very little (`r sprintf("%.3f", perf_cat$"Validation RMSE"[3])`), but treating it as 24 *categories* brings the error down to `r sprintf("%.3f", perf_cat$"Validation RMSE"[4])` minutes.
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**Note:** The `fit_and_score()` function defined here is for convenience -- you can create a `workflow()` corresponding to each recipe, fit it, and score it as usual -- you'd just be repeating lots of code each time.
+
+:::
+
+</div>
+
+## Brand New Levels
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+What happens when a model sees a level it has never seen? Suppose we use a model with distance and zone, and ask for predictions for three calls at the same distance. The second call comes from a zone, `exurban`, that wasn't in the training data.
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+#| error: true
+
+novel_calls <- tibble(
+  distance_mi = 3,
+  zone = c("rural", "exurban", "urban")
+)
+
+no_novel_rec <- recipe(
+  response_time_min ~ distance_mi + zone, 
+  data = train) |>
+  step_dummy(zone)
+
+novel_rec <- recipe(
+  response_time_min ~ distance_mi + zone, 
+  data = train) |>
+  step_novel(zone) |>
+  step_dummy(zone) |>
+  step_zv(all_predictors())
+
+no_novel_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(no_novel_rec) |>
+  fit(train)
+
+novel_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(novel_rec) |>
+  fit(train)
+
+novel_calls |>
+  bind_cols(
+    no_novel_fit |> predict(novel_calls) |> 
+      rename(`Without step_novel()` = .pred),
+    novel_fit |> predict(novel_calls) |> 
+      rename(`With step_novel()` = .pred)
+  ) |>
+  kable()
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| error: true
+
+novel_calls <- tibble(
+  distance_mi = 3,
+  zone = c("rural", "exurban", "urban")
+)
+
+no_novel_rec <- recipe(
+  response_time_min ~ distance_mi + zone, 
+  data = train) |>
+  step_dummy(zone)
+
+novel_rec <- recipe(
+  response_time_min ~ distance_mi + zone, 
+  data = train) |>
+  step_novel(zone) |>
+  step_dummy(zone) |>
+  step_zv(all_predictors())
+
+no_novel_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(no_novel_rec) |>
+  fit(train)
+
+novel_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(novel_rec) |>
+  fit(train)
+
+novel_calls |>
+  bind_cols(
+    no_novel_fit |> predict(novel_calls) |> 
+      rename(`Without step_novel()` = .pred),
+    novel_fit |> predict(novel_calls) |> 
+      rename(`With step_novel()` = .pred)
+  ) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+Without `step_novel()`, the model can't make a prediction for the new level (we get `NA`). With it, we do get a prediction -- but look at it carefully. The prediction for `exurban` is *identical* to the prediction for `rural`, the baseline level.
+
+:::
+
+:::{.fragment}
+
+`step_novel()` keeps our pipeline from breaking. It does *not* make the prediction informed. The model has no information about an `exurban` zone, so it treats it like the baseline. That's a decision a human should make deliberately.
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Where Predictions Can Quietly Go Wrong
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**Identifiers aren't predictors.** A column like `call_id` has a different value for every call. Encoding it would create a column for nearly every observation, and the model would simply memorize the training data. It would be useless for any new call.
+
+:::
+
+:::{.fragment}
+
+**Novel levels get baseline predictions.** As we just saw, an unfamiliar level isn't treated as "unknown" -- it is treated like the baseline level.
+
+:::
+
+:::{.fragment}
+
+**"Missing" can be informative.** An `unknown` level is a category like any other. If values are missing for a *reason* related to the response, the model will learn from it. That can help prediction -- but we should understand why.
+
+:::
+
+:::{.fragment}
+
+**Many levels, many coefficients.** A variable with a handful of levels is easy. A variable with hundreds (a ZIP code, a hospital) creates hundreds of indicator columns, many of which describe only a few observations. `step_other()` can pool them, and there are other encodings we'll leave for another day.
+
+:::
+
+:::{.fragment}
+
+**Recipes learn from the training data.** Levels, frequencies, and the baseline are all determined from the `train`ing set and then applied unchanged to validation and test data. That is what keeps information from leaking out of the data we're saving for assessment.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, return to the EMS models:
+
+:::
+
+1. Add `station_id` (12 levels) to the best model. How does the validation RMSE change?
+2. Use `step_other()` on `call_type` with a larger `threshold`. Which levels are pooled? How does performance change?
+3. Create a call from a station that doesn't exist (say, `"S99"`). What does your model predict with `step_novel()`? Is that sensible?
+4. Why shouldn't we use `call_id` as a predictor?
+
+</div>
+
+## Summary
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Models need *numbers*, so categorical predictors must be *encoded*. **Ordinal scoring** assigns each level a number, and only makes sense when levels have a natural order and plausibly equal spacing. **Dummy encodings** replace a $k$-level categorical variable with $k - 1$ indicator columns -- we drop one level to avoid redundancy, and the choice of *baseline* changes the parameterization but not the fit.
+
+:::
+
+:::{.fragment}
+
+**In the *statistical learning* setting**, we saw that ANOVA is a regression model with a single dummy-encoded explanatory variable, built models combining categorical and numerical explanatory variables (a separate, parallel line for each level), and treated `year` as the categorical variable it really is. We also saw that missing values can silently remove observations from a model.
+
+:::
+
+:::{.fragment}
+
+**In the *machine learning* setting**, we used recipe steps to handle missing (`step_unknown()`), rare (`step_other()`), and novel (`step_novel()`) levels, and found that numbers like `hour` can be better modeled as categories. Categorical predictors improved our predictions on validation data, but novel levels quietly receive baseline predictions and identifiers don't belong in a model.
+
+:::
+
+:::{.fragment}
+
+**Next time:** Now that we can get categorical predictors *into* our models, we'll learn how to *interpret* the results.
+
+:::
+
+</div>
+
+## Next Time...
+
+<center> 
+
+<font size="120pt"><br/> Interpreting Models with Categorical Predictors
+</font>
+
+</center>

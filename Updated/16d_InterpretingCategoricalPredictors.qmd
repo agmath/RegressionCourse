@@ -1,0 +1,1688 @@
+---
+title: "Interpreting Models with Categorical Predictors"
+author: Dr. Gilbert
+format:
+  revealjs:
+    smaller: true
+date: today
+date-format: long
+theme: serif
+incremental: true
+---
+
+```{r global-options, include=FALSE}
+library(tidyverse)
+library(tidymodels)
+library(palmerpenguins)
+library(patchwork)
+library(kableExtra)
+tidymodels_prefer()
+
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+
+# Two penguins are missing all of their measurements -- we set them aside
+penguins <- palmerpenguins::penguins |>
+  mutate(flipper_length_mm = as.numeric(flipper_length_mm),
+         body_mass_g = as.numeric(body_mass_g)) |>
+  drop_na(body_mass_g, flipper_length_mm, bill_length_mm, bill_depth_mm, year)
+
+ems <- read_csv("https://raw.githubusercontent.com/agmath/RegressionCourse/refs/heads/main/Updated/ems_response_times.csv")
+
+options(kable_styling_bootstrap_options = c("hover", "striped"))
+options(knitr.kable.NA = "--")
+options(scipen = 999)
+
+# Helpers for formatting model output compactly on slides
+fmt_p <- function(p){
+  ifelse(is.na(p), "--", ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p)))
+}
+
+show_tidy <- function(fit, size = 15, conf.int = TRUE){
+  fit |>
+    tidy(conf.int = conf.int) |>
+    mutate(p.value = fmt_p(p.value)) |>
+    kable(digits = 3) |>
+    kable_styling(font_size = size)
+}
+
+# Helpers for pulling numbers out of tidy() output for inline text
+f1 <- function(x) sprintf("%.1f", x)
+f2 <- function(x) sprintf("%.2f", x)
+cf <- function(td, nm, what = "estimate") td[[what]][td$term == nm]
+
+#Set ggplot base theme
+theme_set(theme_bw(base_size = 14))
+```
+
+```{css}
+code.sourceCode {
+  font-size: 1.3em;
+  /* or try font-size: xx-large; */
+}
+
+a {
+  color: purple;
+}
+
+a:link {
+  color: purple;
+}
+
+a:visited {
+  color: purple;
+}
+```
+
+## The Highlights
+
+<div style="font-size:18pt">
+
++ How do we interpret models that include categorical predictors -- and how do we *use* them?
+
+::::{.columns}
+
+:::{.column width="50%"}
+
++ The Statistical Learning Setting
+
+  + What does a coefficient on a dummy variable actually tell us?
+  + What changes when we change the baseline level?
+  + Does a categorical variable matter *as a whole*?
+  + How do we make predictions and counterfactuals when categories are involved?
+  + Where can extrapolation hide?
+
+:::
+
+:::{.column width="50%"}
+
++ The Machine Learning Setting
+
+  + How do we read a model with dozens of indicator columns?
+  + What do the coefficients on `unknown` and pooled levels mean?
+  + Can a coefficient disagree with the raw averages?
+  + Do our prediction intervals deliver for *every* group?
+
+:::
+
+::::
+
+</div>
+
+## Statistical Learning Reminders
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+We've defined the statistical learning setting to be one where we come to our modeling scenarios with a pre-determined model form and our primary goal is *inference* (interpretation).
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're using data collected on penguins observed near Palmer Research Station in Antarctica.
+
+:::
+
+:::{.fragment}
+
+```{r}
+penguins |>
+  select(species, island, sex, year, bill_depth_mm, flipper_length_mm, body_mass_g) |>
+  head() |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+**Objective:** Today we'll interpret the model we built last time -- body mass explained by bill depth *and* species -- and use it to make predictions. We aren't proposing any new hypotheses today; the model form is the one from last time.
+
+:::
+
+</div>
+
+## Our Model From Last Time
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We hypothesized that bill depth and species were both associated with penguin body mass, independently of one another.
+
+$$\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{bill depth}\right) + \beta_2\cdot\left(\text{species_Chinstrap}\right) + \beta_3\cdot\left(\text{species_Gentoo}\right)$$
+
+:::
+
+::::{.columns}
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+
+sbl_rec <- recipe(
+  body_mass_g ~ bill_depth_mm + species,
+  data = penguins) |>
+  step_dummy(species)
+
+sbl_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(sbl_rec)
+
+sbl_fit <- sbl_wf |>
+  fit(penguins)
+```
+
+```{r}
+#| include: false
+
+sbl_tidy <- sbl_fit |>
+  tidy(conf.int = TRUE)
+```
+
+:::
+
+:::
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(sbl_fit, size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+The estimated model is:
+
+$$\mathbb{E}\left[\text{body mass}\right] \approx `r f1(cf(sbl_tidy, "(Intercept)"))` + `r f1(cf(sbl_tidy, "bill_depth_mm"))`\cdot\left(\text{bill depth}\right) + `r f1(cf(sbl_tidy, "species_Chinstrap"))`\cdot\left(\text{species_Chinstrap}\right) + `r f1(cf(sbl_tidy, "species_Gentoo"))`\cdot\left(\text{species_Gentoo}\right)$$
+
+:::
+
+</div>
+
+## Interpreting a Coefficient: A Template
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Our template from last time still applies: *units*, *direction and size*, *hedges*, *context*, and *uncertainty*. Categorical explanatory variables change what the variable and the "unit" mean.
+
+:::
+
+:::{.fragment}
+
+**A Numerical Explanatory Variable:** We expect a one-[unit] increase in [variable] to be associated with a [increase/decrease] in average [response] of about [amount] [units], *holding the other variable(s) fixed*. We are 95% confident that the change is between [lower] and [upper].
+
+:::
+
+:::{.fragment}
+
+**A Dummy Variable:** We expect a [level] to have an average [response] that is about [amount] [units] [higher/lower] than a [baseline level], *holding the other variable(s) fixed*. We are 95% confident that the difference is between [lower] and [upper].
+
+:::
+
+:::{.fragment}
+
+**Notice:** A dummy variable's coefficient is *not* the effect of "being Gentoo." It is a *comparison* between Gentoo penguins and the **baseline** level. Every dummy-variable interpretation names the baseline.
+
+:::
+
+:::{.fragment}
+
+**The Intercept** is now the expected response for an observation at the *baseline* level of every categorical predictor, with every numerical predictor equal to zero.
+
+:::
+
+</div>
+
+## Interpreting Our Model
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(sbl_fit, size = 16)
+```
+
+The estimated model is:
+
+$$\mathbb{E}\left[\text{body mass}\right] \approx `r f1(cf(sbl_tidy, "(Intercept)"))` + `r f1(cf(sbl_tidy, "bill_depth_mm"))`\cdot\left(\text{bill depth}\right) + `r f1(cf(sbl_tidy, "species_Chinstrap"))`\cdot\left(\text{species_Chinstrap}\right) + `r f1(cf(sbl_tidy, "species_Gentoo"))`\cdot\left(\text{species_Gentoo}\right)$$
+
+:::
+
+:::{.fragment}
+
+**Intercept:** The average body mass of an *Adelie* penguin with a bill depth of $0$ mm: about `r f1(cf(sbl_tidy, "(Intercept)"))` g. A negative mass and a bill with no depth -- *meaningless*. The intercept anchors the Adelie line, nothing more.
+
+:::
+
+:::{.fragment}
+
+**Bill Depth:** *Holding species fixed*, we expect a one millimeter increase in bill depth to be associated with an increase in average body mass of about `r f1(cf(sbl_tidy, "bill_depth_mm"))` g. We are 95% confident that the increase is between `r f1(cf(sbl_tidy, "bill_depth_mm", "conf.low"))` g and `r f1(cf(sbl_tidy, "bill_depth_mm", "conf.high"))` g.
+
+:::
+
+:::{.fragment}
+
+**Chinstrap:** *Holding bill depth fixed*, we expect a Chinstrap penguin to have an average body mass about `r f1(cf(sbl_tidy, "species_Chinstrap"))` g *greater than* an Adelie penguin's. The 95% confidence interval runs from `r f1(cf(sbl_tidy, "species_Chinstrap", "conf.low"))` g to `r f1(cf(sbl_tidy, "species_Chinstrap", "conf.high"))` g. Since it contains zero (and the p-value is about $`r f2(cf(sbl_tidy, "species_Chinstrap", "p.value"))`$), we don't have convincing evidence that Chinstrap and Adelie penguins with the same bill depth differ in average body mass.
+
+:::
+
+:::{.fragment}
+
+**Gentoo:** *Holding bill depth fixed*, we expect a Gentoo penguin to have an average body mass about `r f1(cf(sbl_tidy, "species_Gentoo"))` g *greater than* an Adelie penguin's. We are 95% confident that the difference is between `r f1(cf(sbl_tidy, "species_Gentoo", "conf.low"))` g and `r f1(cf(sbl_tidy, "species_Gentoo", "conf.high"))` g.
+
+:::
+
+</div>
+
+## Aside: Change the Baseline, Change the Comparisons
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We know the baseline doesn't change the model's fit or predictions. It *does* change which comparisons appear in the coefficient table. Let's make *Gentoo* the baseline:
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+penguins_gentoo <- penguins |>
+  mutate(species = fct_relevel(species, "Gentoo"))
+
+gentoo_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(
+    recipe(body_mass_g ~ bill_depth_mm + species,
+           data = penguins_gentoo) |>
+      step_dummy(species)) |>
+  fit(penguins_gentoo)
+```
+
+```{r}
+#| include: false
+
+gentoo_tidy <- gentoo_fit |>
+  tidy(conf.int = TRUE)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+bind_rows(
+  sbl_tidy |> mutate(Baseline = "Adelie"),
+  gentoo_tidy |> mutate(Baseline = "Gentoo")
+) |>
+  select(Baseline, term, estimate) |>
+  pivot_wider(names_from = Baseline, values_from = estimate) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+With three species, there are three pairwise comparisons, but a model only reports the *two* made against the baseline. With *Gentoo* as the baseline, the Chinstrap row is now a Chinstrap-versus-Gentoo comparison: Chinstrap penguins are about `r f1(abs(cf(gentoo_tidy, "species_Chinstrap")))` g *lighter* than Gentoo penguins of the same bill depth (95% CI: `r f1(cf(gentoo_tidy, "species_Chinstrap", "conf.low"))` g to `r f1(cf(gentoo_tidy, "species_Chinstrap", "conf.high"))` g).
+
+:::
+
+:::{.fragment}
+
+**Choose the baseline that puts the comparison you care about in the table** -- a control group, a standard of care, or the most common level. (Making *many* comparisons brings its own statistical concerns, which we'll leave for another day.)
+
+:::
+
+</div>
+
+## Does Species Matter? A Nested Model Test
+
+<div style="font-size:12pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(sbl_fit, size = 16)
+```
+
+The Chinstrap p-value is large and the Gentoo p-value is tiny. So... does species matter, *given bill depth*? Each of those tests only compares one level with the baseline. To ask about the *variable*, we have to test its coefficients **together**, by comparing a model with the *variable* to the model without them.
+
+:::
+
+:::{.fragment}
+
+**Complex Model:** $\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{bill depth}\right) + \beta_2\cdot\left(\text{species_Chinstrap}\right) + \beta_3\cdot\left(\text{species_Gentoo}\right)$
+
+**Simpler (Parsimonious) Model:** $\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{bill depth}\right)$
+
+:::
+
+
+</div>
+
+## Does Species Matter? A Nested Model Test
+
+<div style="font-size:12pt">
+
+The Chinstrap p-value is large and the Gentoo p-value is tiny. So... does species matter, *given bill depth*? Each of those tests only compares one level with the baseline. To ask about the *variable*, we have to test its coefficients **together**, by comparing a model with the *variable* to the model without them.
+
+**Complex Model:** $\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{bill depth}\right) + \beta_2\cdot\left(\text{species_Chinstrap}\right) + \beta_3\cdot\left(\text{species_Gentoo}\right)$
+
+**Simpler (Parsimonious) Model:** $\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{bill depth}\right)$
+
+:::{.fragment}
+
+The *simpler* model is ***nested within*** the more complex model, since all of its terms are included in the more complex model.
+
+:::
+
+:::{.fragment}
+
+$$\begin{array}{lcl} H_0 & : & \text{The simpler model is sufficient}\\
+H_a & : & \text{The more complex model is significantly better}\end{array}$$
+
+:::
+
+:::{.fragment}
+
+We compare the *reduced* model (bill depth only) to the *full* model (bill depth and species) with a **partial F-test**:
+
+::::{.columns}
+
+:::{.column width="45%"}
+
+```{r}
+#| echo: true
+#| eval: false
+
+bill_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ bill_depth_mm, 
+                    data = penguins)) |>
+  fit(penguins)
+
+anova(
+  extract_fit_engine(bill_fit), extract_fit_engine(sbl_fit)
+  )
+```
+
+:::
+
+:::{.column width="55%"}
+
+```{r}
+#| echo: false
+#| eval: true
+
+bill_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ bill_depth_mm, 
+                    data = penguins)) |>
+  fit(penguins)
+
+species_anova <- anova(extract_fit_engine(bill_fit),
+                       extract_fit_engine(sbl_fit)) |>
+  as.data.frame()
+
+species_anova |>
+  mutate(Model = c("Bill Depth Only", "Bill Depth and Species")) |>
+  select(Model, everything()) |>
+  mutate(`Pr(>F)` = fmt_p(`Pr(>F)`)) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 14)
+```
+
+:::
+
+::::
+
+:::
+
+:::{.fragment}
+
+The F-statistic is about `r f1(species_anova$F[2])` on $`r species_anova$Df[2]`$ and $`r species_anova$Res.Df[2]`$ degrees of freedom. We have overwhelming evidence that species is associated with body mass, *given bill depth*.
+
+:::
+
+:::{.fragment}
+
+**Be careful:** Dropping a *single* dummy column isn't "removing the variable" -- it forces that level to share the baseline's coefficient. Removing `species_Chinstrap` alone claims that Chinstrap and Adelie penguins are the same, at any bill depth. That could be a sensible claim, but we'd want a reason for it *before* looking at the p-value.
+
+:::
+
+</div>
+
+## Same Variable, Different Story
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+spec_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ species, data = penguins) |>
+               step_dummy(species)) |>
+  fit(penguins)
+
+compare_tidy <- bind_rows(
+  bill_fit |> tidy() |> mutate(Model = "Bill Depth Only"),
+  spec_fit |> tidy() |> mutate(Model = "Species Only"),
+  sbl_fit |> tidy() |> mutate(Model = "Both")
+)
+```
+
+:::{.fragment}
+
+Let's compare the coefficients from three models for body mass:
+
+```{r}
+#| echo: false
+#| eval: true
+
+compare_tidy |>
+  filter(term != "(Intercept)") |>
+  select(Model, term, estimate) |>
+  pivot_wider(names_from = term, values_from = estimate) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+The coefficient on bill depth went from $`r f1(cf(tidy(bill_fit), "bill_depth_mm"))`$ to $+`r f1(cf(sbl_tidy, "bill_depth_mm"))`$, and the Gentoo "gap" from about `r f1(cf(tidy(spec_fit), "species_Gentoo"))` g to about `r f1(cf(sbl_tidy, "species_Gentoo"))` g. Why?
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+penguins |>
+  group_by(species) |>
+  summarize(Penguins = n(),
+            `Avg Bill Depth` = mean(bill_depth_mm),
+            `Avg Body Mass` = mean(body_mass_g)) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+Gentoo penguins are *much* heavier but have *shallower* bills. Among penguins of the *same species*, deeper bills go with heavier bodies.
+
+:::
+
+:::{.fragment}
+
+Comparing Gentoo and Adelie penguins with the *same* bill depth is a bigger gap than comparing the species averages, because the Gentoo bills are shallower.
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+This is last time's lesson again, with a new variable: a coefficient is always interpreted *given the other terms in the model*. Add or remove a term and the question it answers changes.
+
+:::
+
+</div>
+
+## Predictions for New Penguins
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+To make predictions, our new data need every *original* predictor -- including `species`, as text matching the levels we trained on. The recipe does the encoding for us.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+new_penguins <- tibble(
+  bill_depth_mm = 17,
+  species = c("Adelie", "Chinstrap", "Gentoo")
+)
+
+new_penguins |>
+  bind_cols(
+    sbl_fit |> predict(new_penguins),
+    sbl_fit |> predict(new_penguins, type = "conf_int") |>
+      rename(.conf_lower = .pred_lower, .conf_upper = .pred_upper),
+    sbl_fit |> predict(new_penguins, type = "pred_int")
+  )
+```
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+new_penguins <- tibble(
+  bill_depth_mm = 17,
+  species = c("Adelie", "Chinstrap", "Gentoo")
+)
+
+new_penguins |>
+  bind_cols(
+    sbl_fit |> predict(new_penguins),
+    sbl_fit |> predict(new_penguins, type = "conf_int") |>
+      rename(.conf_lower = .pred_lower, .conf_upper = .pred_upper),
+    sbl_fit |> predict(new_penguins, type = "pred_int")
+  ) |>
+  kable(digits = 0) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+All three penguins have the *same* bill depth, so any differences in their predictions come from species. As always, the confidence interval is for the *average* body mass of penguins like this one, and the prediction interval is for an *individual* penguin. The intervals are about the same width for all three species -- our model assumes the same amount of spread around each species' line.
+
+:::
+
+</div>
+
+## Counterfactuals With Categories
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+A counterfactual changes one thing and holds everything else fixed. With a categorical predictor, the "one thing" is the *level*. Let's compare predictions at two bill depths:
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+cf_penguins <- crossing(
+  bill_depth_mm = c(16.5, 17),
+  species = c("Adelie", "Chinstrap", "Gentoo")
+)
+
+cf_penguins |>
+  bind_cols(sbl_fit |> predict(cf_penguins)) |>
+  group_by(bill_depth_mm) |>
+  mutate(gap = .pred - .pred[species == "Adelie"])
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+cf_penguins <- crossing(
+  bill_depth_mm = c(16.5, 17),
+  species = c("Adelie", "Chinstrap", "Gentoo")
+)
+
+cf_penguins |>
+  bind_cols(sbl_fit |> predict(cf_penguins)) |>
+  group_by(bill_depth_mm) |>
+  mutate(`Gap From Adelie` = .pred - .pred[species == "Adelie"]) |>
+  ungroup() |>
+  rename(`Bill Depth (mm)` = bill_depth_mm,
+         Species = species,
+         `Predicted Mass (g)` = .pred) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+The gaps are the same at both bill depths -- and they *equal the coefficients*. In a main-effects model, the species coefficients are the vertical gaps between parallel lines, at *every* bill depth.
+
+:::
+
+:::{.fragment}
+
+**A caution:** "What if this Adelie penguin were a Gentoo?" doesn't correspond to something we can do to a penguin. These are *comparisons between groups* of penguins, not changes within one. For a variable we can't manipulate, a "counterfactual" is just a comparison, and we should say so.
+
+:::
+
+</div>
+
+## Extrapolation Can Hide in a Category
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+species_ranges <- penguins |>
+  group_by(species) |>
+  summarize(lo = min(bill_depth_mm), hi = max(bill_depth_mm))
+
+line_data <- crossing(
+  bill_depth_mm = seq(min(penguins$bill_depth_mm),
+                      max(penguins$bill_depth_mm),
+                      length.out = 200),
+  species = levels(penguins$species)
+) |>
+  left_join(species_ranges, by = "species") |>
+  mutate(observed = bill_depth_mm >= lo & bill_depth_mm <= hi)
+
+line_data <- sbl_fit |>
+  augment(line_data)
+
+extrap_penguin <- tibble(bill_depth_mm = 19, species = "Gentoo")
+```
+
+:::{.fragment}
+
+The overall range of bill depths runs from `r min(penguins$bill_depth_mm)` mm to `r max(penguins$bill_depth_mm)` mm. So a bill depth of $19$ mm is within the range of our data. But is it within the range of the data *for a Gentoo penguin*?
+
+:::
+
+::::{.columns}
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.8
+#| fig.width: 8
+
+ggplot() +
+  geom_point(data = penguins,
+             aes(x = bill_depth_mm, y = body_mass_g, color = species),
+             alpha = 0.4) +
+  geom_line(data = line_data,
+            aes(x = bill_depth_mm, y = .pred, color = species),
+            linetype = "dashed", alpha = 0.6) +
+  geom_line(data = line_data |> filter(observed),
+            aes(x = bill_depth_mm, y = .pred, color = species),
+            linewidth = 1.5) +
+  labs(x = "Bill Depth (mm)",
+       y = "Body Mass (g)",
+       color = "Species")
+```
+
+:::
+
+:::
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+species_ranges |>
+  rename(Species = species, `Min Bill Depth` = lo, `Max Bill Depth` = hi) |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+extrap_penguin |>
+  bind_cols(sbl_fit |> predict(extrap_penguin),
+            sbl_fit |> predict(extrap_penguin, type = "pred_int")) |>
+  rename(`Bill Depth (mm)` = bill_depth_mm, Species = species,
+         Prediction = .pred, `PI Lower` = .pred_lower, `PI Upper` = .pred_upper) |>
+  kable(digits = 0) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+No Gentoo penguin in our data has a bill deeper than `r species_ranges$hi[species_ranges$species == "Gentoo"]` mm. The model happily extends the Gentoo line, and the prediction interval carries no warning. **The relevant range of a numerical predictor is the range *within each level*.**
+
+:::
+
+</div>
+
+## Year, as a Category
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+year_num_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ flipper_length_mm + year,
+                    data = penguins)) |>
+  fit(penguins)
+
+year_cat_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ flipper_length_mm + year,
+                    data = penguins) |>
+               step_num2factor(year,
+                               transform = \(x) x - 2006,
+                               levels = c("2007", "2008", "2009")) |>
+               step_dummy(year)) |>
+  fit(penguins)
+
+year_tidy <- bind_rows(
+  year_num_fit |> tidy(conf.int = TRUE) |> mutate(Model = "Year as a Number"),
+  year_cat_fit |> tidy(conf.int = TRUE) |> mutate(Model = "Year as a Category")
+)
+
+year_anova <- anova(extract_fit_engine(year_num_fit),
+                    extract_fit_engine(year_cat_fit)) |>
+  as.data.frame()
+```
+
+:::{.fragment}
+
+We promised last time to explain why treating `year` as a category matters. Here are two models for body mass using flipper length and `year`:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+year_tidy |>
+  filter(str_detect(term, "year")) |>
+  select(Model, term, estimate, conf.low, conf.high) |>
+  rename(Term = term, Estimate = estimate, `Lower` = conf.low, `Upper` = conf.high) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+**As a number:** *Holding flipper length fixed*, each additional year is associated with a decrease in average body mass of about `r f1(abs(cf(tidy(year_num_fit), "year")))` g. This *one* coefficient forces every year-to-year change to be the same size.
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+**As a category:** *Holding flipper length fixed*, penguins measured in 2008 had an average body mass about `r f1(abs(year_tidy$estimate[grepl("2008", year_tidy$term)]))` g *lower* than those measured in 2007, and those measured in 2009 about `r f1(abs(year_tidy$estimate[grepl("2009", year_tidy$term)]))` g lower. Each year gets its own comparison with the baseline year, 2007.
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+Is the extra flexibility worth it? A partial F-test comparing the two models gives a p-value of about $`r f2(year_anova$"Pr(>F)"[2])`$ -- no evidence that the category-by-category version is needed here, so the simpler *per-year* interpretation is adequate. (Either way, `year` stands in for *everything* that differed between seasons -- an association, not an explanation.)
+
+:::
+
+</div>
+
+## Are the Lines Really Parallel?
+
+<div style="font-size:16pt">
+
+```{r}
+#| include: false
+
+sep_slopes <- penguins |>
+  group_by(species) |>
+  summarize(slope = coef(lm(body_mass_g ~ bill_depth_mm))[2])
+```
+
+:::{.fragment}
+
+Our model gives each species its own *intercept* but forces them to share a single *slope* for bill depth. That's an assumption built into the model form. Let's see how it compares to fitting each species separately:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.8
+#| fig.width: 12
+
+p_parallel <- ggplot() +
+  geom_point(data = penguins,
+             aes(x = bill_depth_mm, y = body_mass_g, color = species),
+             alpha = 0.4) +
+  geom_line(data = line_data |> filter(observed),
+            aes(x = bill_depth_mm, y = .pred, color = species),
+            linewidth = 1.5) +
+  labs(title = "Our Model: Parallel Lines",
+       x = "Bill Depth (mm)", y = "Body Mass (g)", color = "Species")
+
+p_separate <- ggplot(penguins,
+                     aes(x = bill_depth_mm, y = body_mass_g, color = species)) +
+  geom_point(alpha = 0.4) +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE, linewidth = 1.5) +
+  labs(title = "A Separate Line for Each Species",
+       x = "Bill Depth (mm)", y = "Body Mass (g)", color = "Species")
+
+(p_parallel | p_separate) + plot_layout(guides = "collect")
+```
+
+:::
+
+:::{.fragment}
+
+Fit separately, the slopes are about `r round(sep_slopes$slope[1])` g/mm (Adelie), `r round(sep_slopes$slope[2])` g/mm (Chinstrap), and `r round(sep_slopes$slope[3])` g/mm (Gentoo). The Gentoo line looks noticeably steeper than the others. Our interpretation -- "*holding species fixed*, a one millimeter increase in bill depth is associated with about `r round(cf(sbl_tidy, "bill_depth_mm"))` g" -- may be glossing over a real difference.
+
+:::
+
+:::{.fragment}
+
+Letting the slope depend on the category is the idea of an *interaction*, which we'll get to later in the course. For today, we've learned what the model we *have* says -- and what it assumes.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, return to the `island` variable and explore its association with penguin body mass, alongside flipper length.
+
+:::
+
+1. Fit a model for body mass using flipper length and island. Interpret the intercept, the flipper length coefficient, and *each* island coefficient. Which island is the baseline?
+2. Which island-versus-island comparison *isn't* in your coefficient table? Change the baseline and interpret it.
+3. Use a partial F-test to decide whether `island` is associated with body mass, *given flipper length*. Does your answer agree with the individual p-values?
+4. Predict the body mass of a penguin with a $200$ mm flipper on each island, with prediction intervals. How do the differences in the predictions compare with the coefficients?
+5. Is a $200$ mm flipper reasonable for penguins on *every* island? Check the range of flipper lengths within each island.
+
+</div>
+
+## Machine Learning Reminders
+
+<div style="font-size:15pt">
+
+:::{.fragment fragment-index=1}
+
+We've defined the machine learning setting to be one where we come to our modeling scenarios from an exploratory standpoint and where our primary goal is *prediction*.
+
+:::
+
+:::{.fragment fragment-index=2}
+
+**The Data:** We're using data collected on emergency medical response times, and our objective is to predict how long an EMS team will take to arrive on the scene of an emergency, from the instant a 911 call is placed.
+
+:::
+
+::::{.columns}
+
+:::{.column width="30%"}
+
+:::{.fragment fragment-index=3}
+
+**Today's Focus:** We won't build any new models. We'll take our current best-performing model -- all of our categorical predictors, with `hour` treated as 24 categories -- and focus on *interpreting and using it*.
+
+:::
+
+:::{.fragment fragment-index=5}
+
+```{r}
+#| include: false
+
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+
+best_rec <- recipe(
+  response_time_min ~ distance_mi + priority + station_units +
+    active_incidents + short_crew + road_type + precip_type +
+    call_type + zone + staffing_model + day_of_week + hour,
+  data = train) |>
+  step_num2factor(hour, transform = \(x) x + 1,
+                  levels = as.character(0:23)) |>
+  step_unknown(road_type, precip_type) |>
+  step_novel(all_nominal_predictors()) |>
+  step_other(all_nominal_predictors(), threshold = 0.01) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors())
+
+best_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(best_rec)
+
+best_fit <- best_wf |>
+  fit(train)
+```
+
+```{r}
+#| include: false
+
+best_tidy <- best_fit |>
+  tidy(conf.int = TRUE)
+
+val_rmse <- best_fit |>
+  augment(validation) |>
+  rmse(response_time_min, .pred) |>
+  pull(.estimate)
+```
+
+This model's validation RMSE is about `r sprintf("%.2f", val_rmse)` minutes.
+
+:::
+
+:::
+
+:::{.column width="70%"}
+
+:::{.fragment fragment-index=4}
+
+```{r}
+#| echo: true
+#| eval: false
+
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+
+best_rec <- recipe(
+  response_time_min ~ distance_mi + priority + station_units +
+    active_incidents + short_crew + road_type + precip_type +
+    call_type + zone + staffing_model + day_of_week + hour,
+  data = train) |>
+  step_num2factor(hour, transform = \(x) x + 1,
+                  levels = as.character(0:23)) |>
+  step_unknown(road_type, precip_type) |>
+  step_novel(all_nominal_predictors()) |>
+  step_other(all_nominal_predictors(), threshold = 0.01) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors())
+
+best_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(best_rec)
+
+best_fit <- best_wf |>
+  fit(train)
+```
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## What Has the Model Learned?
+
+<div style="font-size:15pt">
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+best_tidy |>
+  filter(!str_detect(term, "^hour_")) |>
+  mutate(p.value = fmt_p(p.value)) |>
+  select(term, estimate, conf.low, conf.high, p.value) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 14) |>
+  scroll_box(height = "430px")
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+The model has `r nrow(best_tidy)` coefficients, most of them for categories. We've left the 23 hour coefficients out of this table for now.
+
+:::
+
+:::{.fragment}
+
+Each *numerical* coefficient reads as before: *holding the other predictors fixed*, a one-unit increase in the predictor changes the average response time by that many minutes.
+
+:::
+
+:::{.fragment}
+
+Each *dummy variable* coefficient is a comparison with its **baseline level** -- the level that doesn't appear in the table (`arterial` roads, `rural` zones, `career` staffing, `cardiac` calls, Fridays, and calls with no precipitation) -- *holding everything else fixed*.
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Reading the Categorical Coefficients
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+*Holding everything else fixed*, we expect the average response time to be:
+
+:::
+
++ **Road Type:** about `r f2(abs(cf(best_tidy, "road_type_highway")))` minutes *shorter* on highways, and about `r f2(cf(best_tidy, "road_type_local"))` minutes *longer* on local roads, than on arterial roads.
++ **Staffing:** about `r f2(cf(best_tidy, "staffing_model_combination"))` minutes longer for combination stations and `r f2(cf(best_tidy, "staffing_model_on_call"))` minutes longer for on-call stations than for career stations.
++ **Call Type:** about `r f2(cf(best_tidy, "call_type_fire"))` minutes longer for fire calls and `r f2(cf(best_tidy, "call_type_trauma_mva"))` minutes longer for vehicle trauma calls than for cardiac calls. Most other call types are within about a tenth of a minute of cardiac.
++ **Weekend:** about `r f2(abs(cf(best_tidy, "day_of_week_Sat")))` minutes shorter on Saturdays and `r f2(abs(cf(best_tidy, "day_of_week_Sun")))` minutes shorter on Sundays than on Fridays.
+
+:::{.fragment}
+
+**What about `unknown` and `other`?** An `unknown` level is a category like any other. Calls with a missing road type were about `r f2(cf(best_tidy, "road_type_unknown"))` minutes different from arterial calls, and calls with missing precipitation about `r f2(cf(best_tidy, "precip_type_unknown"))` minutes different from calls with none -- tiny differences, so missingness doesn't look like a warning sign here.
+
+:::
+
+:::{.fragment}
+
+The `precip_type_other` coefficient (about `r f2(cf(best_tidy, "precip_type_other"))` minutes above no precipitation) describes the *pooled* group, which is almost entirely freezing rain. Pooling rare levels buys stability, but costs us the ability to talk about each level on its own.
+
+:::
+
+</div>
+
+## Wait... Rural Calls Are *Faster*?
+
+<div style="font-size:16pt">
+
+```{r}
+#| include: false
+
+zone_summary <- train |>
+  group_by(zone) |>
+  summarize(Calls = n(),
+            `Avg Response (min)` = mean(response_time_min),
+            `Avg Distance (mi)` = mean(distance_mi))
+```
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+zone_summary |>
+  rename(Zone = zone) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+In the `train`ing data, rural calls take about `r f1(zone_summary$"Avg Response (min)"[zone_summary$zone == "rural"] - zone_summary$"Avg Response (min)"[zone_summary$zone == "urban"])` minutes *longer* than urban calls, on average.
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+But in the model, the `zone_urban` coefficient is $+`r f2(cf(best_tidy, "zone_urban"))`$ -- *holding the other predictors fixed*, urban calls take *longer* than rural ones. Which is it?
+
+:::
+
+:::{.fragment}
+
+Both. Rural calls travel much farther. Once *distance* is held fixed, rural calls are the *quicker* ones. The zone coefficient compares rural and urban calls of the *same distance* (and the same everything else) -- a different question than the raw averages answer.
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+We saw this with bill depth and species -- when predictors are associated with each other, a coefficient answers a *conditional* question. One plausible story is that city traffic slows down every mile, but the data can't confirm *why*. This is a reason to be careful reading coefficients in a model built for *prediction*.
+
+:::
+
+</div>
+
+## A Category for Every Hour
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+With `hour` treated as 24 categories, the model has 23 hour coefficients -- each an adjustment relative to the baseline hour (midnight). Rather than reading 23 numbers, let's *plot* them:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.8
+#| fig.width: 11
+
+hour_effects <- best_tidy |>
+  filter(str_detect(term, "^hour_")) |>
+  mutate(hour = parse_number(term)) |>
+  select(hour, estimate)
+
+bind_rows(tibble(hour = 0, estimate = 0), hour_effects) |>
+  ggplot(aes(x = hour, y = estimate)) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_line(color = "grey60") +
+  geom_point(size = 3) +
+  labs(x = "Hour of the Day",
+       y = "Adjustment Relative to Midnight (min)")
+```
+
+:::
+
+:::{.fragment}
+
+*Holding everything else fixed*, calls in the middle of the day are roughly `r f1(abs(min(hour_effects$estimate)))` minutes faster than calls at midnight, while calls around hour `r hour_effects$hour[which.max(hour_effects$estimate)]` are the slowest. The model has traced out a daily rhythm, without us telling it what shape to look for.
+
+:::
+
+:::{.fragment}
+
+That's what the single numeric `hour` coefficient couldn't do.
+
+:::
+
+</div>
+
+## Predictions for New Calls
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Our new data need every *original* predictor -- including `hour`, as a number, and any categorical predictor, as text. The recipe converts `hour` to a category and creates the dummy columns.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+new_calls <- tibble(
+  zone = c("urban", "suburban", "rural"),
+  road_type = c("arterial", "local", NA),
+  call_type = c("cardiac", "trauma_mva", "fire"),
+  precip_type = c("none", "rain", "snow"),
+  staffing_model = c("career", "combination", "on_call"),
+  day_of_week = c("Wed", "Sat", "Fri"),
+  hour = c(14, 8, 19),
+  distance_mi = c(1.5, 4.0, 9.0),
+  priority = c(1, 2, 3),
+  station_units = c(3, 3, 2),
+  active_incidents = c(2, 4, 6),
+  short_crew = c(0, 0, 1)
+)
+```
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+new_calls |>
+  bind_cols(
+    best_fit |> predict(new_calls),
+    best_fit |> predict(new_calls, type = "pred_int")
+  ) |>
+  select(zone, road_type, call_type, hour, distance_mi,
+         .pred, .pred_lower, .pred_upper) |>
+  rename(`Predicted Response Time (min)` = .pred,
+         `PI Lower` = .pred_lower,
+         `PI Upper` = .pred_upper) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+The third call has no recorded road type. The recipe turned that missing value into `unknown`, just as it learned to do from the `train`ing data -- our model didn't break.
+
+:::
+
+:::{.fragment}
+
+Look at the prediction intervals. They are essentially the *same width* for all three calls -- the easy urban call and the long, snowy rural call. Is that believable?
+
+:::
+
+</div>
+
+## Counterfactuals for New Calls
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Let's take the first call and change *only* its zone, or *only* its hour:
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+base_call <- new_calls |> slice(1)
+
+zone_cf <- crossing(
+  base_call |> select(-zone),
+  zone = c("rural", "suburban", "urban")
+)
+
+zone_cf |>
+  bind_cols(best_fit |> predict(zone_cf))
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+base_call <- new_calls |> slice(1)
+
+zone_cf <- crossing(
+  base_call |> select(-zone),
+  zone = c("rural", "suburban", "urban")
+)
+
+hour_cf <- crossing(
+  base_call |> select(-hour),
+  hour = c(3, 8, 14, 19)
+)
+
+zone_cf |>
+  bind_cols(best_fit |> predict(zone_cf)) |>
+  select(zone, .pred) |>
+  mutate(`Change From Rural` = .pred - .pred[zone == "rural"]) |>
+  rename(Zone = zone, `Predicted (min)` = .pred) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+hour_cf |>
+  bind_cols(best_fit |> predict(hour_cf)) |>
+  select(hour, .pred) |>
+  rename(Hour = hour, `Predicted (min)` = .pred) |>
+  pivot_wider(names_from = Hour, values_from = `Predicted (min)`, names_prefix = "Hour ") |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+The changes between zones *equal the zone coefficients*, and the differences between hours are differences between hour coefficients. These are *associations the model has learned*, not promises about what would happen if a call were moved.
+
+:::
+
+:::{.fragment}
+
+**Watch out for hidden extrapolation:** moving a $1.5$ mile call to the rural zone is a stretch -- only about 5% of rural calls are that close. Moving a $9$ mile call into the *urban* zone would be worse: no urban call in our data is anywhere near that far.
+
+:::
+
+</div>
+
+## Do the Intervals Deliver for *Every* Group?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+A 95% prediction interval should capture about 95% of new calls. Let's check on the *validation* data -- overall, and *by group*:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+coverage <- best_fit |>
+  augment(validation) |>
+  bind_cols(best_fit |> predict(validation, type = "pred_int")) |>
+  mutate(covered = response_time_min >= .pred_lower &
+           response_time_min <= .pred_upper,
+         sq_err = (response_time_min - .pred)^2)
+```
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+coverage |>
+  group_by(zone) |>
+  summarize(Calls = n(),
+            RMSE = sqrt(mean(sq_err)),
+            `% Inside 95% PI` = 100 * mean(covered)) |>
+  rename(Zone = zone) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+coverage |>
+  group_by(priority) |>
+  summarize(Calls = n(),
+            RMSE = sqrt(mean(sq_err)),
+            `% Inside 95% PI` = 100 * mean(covered)) |>
+  rename(Priority = priority) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+Overall, about `r round(100 * mean(coverage$covered), 1)`% of validation calls fall inside their 95% prediction intervals. For *rural* calls it's closer to `r round(100 * mean(coverage$covered[coverage$zone == "rural"]), 0)`%, and the RMSE is roughly *double* for urban calls.
+
+:::
+
+:::{.fragment}
+
+Our model uses *one* estimate of spread for every call, so its intervals are a compromise between predictable urban calls (too wide) and unpredictable rural calls (too narrow). This is the constant variance assumption again -- now showing up *across categories*, and hurting most in the zone where response times are longest.
+
+:::
+
+</div>
+
+## Cautions When Using Models With Categories
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**Every coefficient has a baseline.** A statement like "on-call stations are slower" is incomplete until it says *slower than what*. Changing the baseline changes the comparison, but not the model.
+
+:::
+
+:::{.fragment}
+
+**Coefficients are conditional.** The zone coefficient and the raw zone averages disagree because they answer different questions. In a model built for prediction, we should sanity-check coefficients, not treat them as findings.
+
+:::
+
+:::{.fragment}
+
+**Pooled and `unknown` levels are not "real" groups.** `other` and `unknown` are made of whatever the recipe put there, and their coefficients describe *those* calls.
+
+:::
+
+:::{.fragment}
+
+**Check performance by group.** Good *overall* validation performance can hide groups for which the model is much less reliable. Report group-level performance, not just the overall number.
+
+:::
+
+:::{.fragment}
+
+**Predictions can shape decisions.** If a model's predictions are used to plan resources, its errors don't land evenly -- here, rural calls bear the most uncertainty. Knowing *who* the model works least well for is part of using it responsibly.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, using our best EMS model:
+
+:::
+
+1. Create two calls that differ *only* in `staffing_model` (`career` versus `on_call`). Predict both. How would you interpret the difference? What are the limits of that interpretation?
+2. Check the 95% prediction interval coverage on the validation data by `road_type` and by `call_type`. Is there a group for which the intervals look unreliable?
+3. Find a combination of `zone` and `distance_mi` that the model has *never seen* in the `train`ing data. What does it predict? Would you trust it?
+4. Suppose you wanted prediction intervals that behave well for rural calls. How could you use the *validation* data to build them?
+
+</div>
+
+## Summary
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+A **dummy variable's coefficient is a comparison with the baseline level**, holding the other predictors fixed. A good interpretation names the baseline, the units, the direction and size, the hedges, the context, and the uncertainty. Changing the baseline changes which comparisons we see -- not the model's fit or predictions.
+
+:::
+
+:::{.fragment}
+
+**In the *statistical learning* setting**, we tested a categorical variable as a whole with a partial F-test, because its individual dummy p-values only compare levels with the baseline. Adding a variable changed what the other coefficients meant -- bill depth's slope flipped sign once species was in the model. We made predictions and counterfactuals, where the species coefficients turned out to be the vertical gaps between parallel lines, and saw that extrapolation can hide *within* a category. We also saw that treating `year` as a category gives each year its own comparison, and that our parallel-lines model makes an assumption we may want to revisit.
+
+:::
+
+:::{.fragment}
+
+**In the *machine learning* setting**, we read a model with dozens of indicator columns, and found a coefficient that seemed to disagree with the raw averages -- because it answered a conditional question. Hour effects can be plotted rather than read, `unknown` and pooled levels are categories like any other, and predictions for new calls come from the original predictors. Finally, intervals that deliver overall can fail for particular groups.
+
+:::
+
+:::{.fragment}
+
+**The common thread:** Categories add *comparisons*, and every comparison needs a baseline, a context, and a check that the model is being asked something it has seen.
+
+:::
+
+</div>
+
+## Next Time...
+
+<center>
+
+<font size="120pt"><br/> Missing Data in Machine Learning
+</font>
+
+</center>

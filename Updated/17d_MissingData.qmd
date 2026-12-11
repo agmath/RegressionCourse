@@ -1,0 +1,1732 @@
+---
+title: "Working With Missing Data"
+author: Dr. Gilbert
+format:
+  revealjs:
+    smaller: true
+date: today
+date-format: long
+theme: serif
+incremental: true
+---
+
+```{r global-options, include=FALSE}
+library(tidyverse)
+library(tidymodels)
+library(palmerpenguins)
+library(patchwork)
+library(kableExtra)
+library(naniar)
+tidymodels_prefer()
+
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+
+# Two penguins are missing all of their measurements -- we set them aside
+penguins <- palmerpenguins::penguins |>
+  mutate(flipper_length_mm = as.numeric(flipper_length_mm),
+         body_mass_g = as.numeric(body_mass_g)) |>
+  drop_na(body_mass_g, flipper_length_mm, bill_length_mm, bill_depth_mm, year)
+
+ems <- read_csv("https://raw.githubusercontent.com/agmath/RegressionCourse/refs/heads/main/Updated/ems_response_times.csv")
+
+options(kable_styling_bootstrap_options = c("hover", "striped"))
+options(knitr.kable.NA = "--")
+options(scipen = 999)
+
+# Helpers for formatting model output compactly on slides
+fmt_p <- function(p){
+  ifelse(is.na(p), "--", ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p)))
+}
+
+# Helpers for pulling numbers out of tidy() output for inline text
+f1 <- function(x) sprintf("%.1f", x)
+f2 <- function(x) sprintf("%.2f", x)
+f3 <- function(x) sprintf("%.3f", x)
+cf <- function(td, nm, what = "estimate") td[[what]][td$term == nm]
+
+#Set ggplot base theme
+theme_set(theme_bw(base_size = 14))
+```
+
+```{r setup-split, include=FALSE}
+# The split is shown (not run) on the Machine Learning Reminders slide.
+# It is run here so that our early exploration of missingness uses the training data only.
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+
+ems_predictors <- c("distance_mi", "priority", "station_units", "active_incidents",
+                    "short_crew", "road_type", "precip_type", "call_type", "zone",
+                    "staffing_model", "day_of_week", "hour", "temp_f", "precip_mm_hr",
+                    "visibility_mi", "traffic_index", "units_available")
+
+miss_numeric <- c("temp_f", "precip_mm_hr", "visibility_mi",
+                  "traffic_index", "units_available")
+```
+
+```{css}
+code.sourceCode {
+  font-size: 1.3em;
+  /* or try font-size: xx-large; */
+}
+
+a {
+  color: purple;
+}
+
+a:link {
+  color: purple;
+}
+
+a:visited {
+  color: purple;
+}
+```
+
+## The Highlights
+
+<div style="font-size:18pt">
+
++ What do we do when the data we need aren't there?
+
+::::{.columns}
+
+:::{.column width="50%"}
+
++ The Statistical Learning Setting
+
+  + How common is missing data -- and why does it happen?
+  + Does it matter *why* a value is missing?
+  + What are our options: drop variables, drop rows, or fill in values?
+  + What does imputation do to our data and to our models?
+  + Why doesn't imputation fit well in the statistical learning setting?
+
+:::
+
+:::{.column width="50%"}
+
++ The Machine Learning Setting
+
+  + Which of our EMS predictors have missing values?
+  + Should we fill in with the mean or the median?
+  + Do missing indicators help?
+  + Does dropping rows really win -- and what happens when a new call has missing values?
+
+:::
+
+::::
+
+</div>
+
+## Missing Data Is Everywhere
+
+<div style="font-size:16pt">
+
+:::{.fragment fragment-index=1}
+
+Real data sets are rarely complete. Let's see how much is missing from the predictors in our emergency response data -- using the `train`ing data, as always. The `{naniar}` package makes missing data easy to see:
+
+:::
+
+::::{.columns}
+
+:::{.column width="55%"}
+
+:::{.fragment fragment-index=2}
+
+```{r}
+#| echo: true
+#| eval: true
+#| fig-align: center
+#| fig.height: 5
+#| fig.width: 8
+
+train |>
+  select(all_of(ems_predictors)) |>
+  gg_miss_var(show_pct = TRUE)
+```
+
+:::
+
+:::{.fragment fragment-index=5}
+
+Two penguins are missing *every* measurement -- the ones we set aside at the top of every deck. And `lm()` has been quietly dropping the penguins with missing `sex`.
+
+:::
+
+:::
+
+:::{.column width="45%"}
+
+:::{.fragment fragment-index=3}
+
+```{r}
+#| echo: false
+#| eval: true
+
+train |>
+  select(all_of(ems_predictors)) |>
+  miss_var_summary() |>
+  filter(n_miss > 0) |>
+  rename(Variable = variable, `Calls Missing` = n_miss, `% Missing` = pct_miss) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment fragment-index=4}
+
+Seven of our seventeen predictors have missing values. It's not just the EMS data, either. We've been quietly dealing with missing data in the penguins all semester:
+
+```{r}
+#| echo: false
+#| eval: true
+
+palmerpenguins::penguins |>
+  miss_var_summary() |>
+  filter(n_miss > 0) |>
+  rename(Variable = variable, `Penguins Missing` = n_miss, `% Missing` = pct_miss) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Why Is Data Missing?
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Behind every missing value is a *reason*, and the reason matters. Some common ones:
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+**Something broke.** A sensor fails, a data feed goes down, or two data sets are merged and some records don't match.
+
+:::
+
+:::{.fragment}
+
+**Someone didn't answer.** A survey respondent skips a question, or drops out of a study before the follow-up.
+
+:::
+
+:::{.fragment}
+
+**Someone made a mistake.** A value is mis-keyed, or an implausible value is deleted during cleaning.
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+**It doesn't apply.** "Number of prior pregnancies" is blank for some respondents for good reason.
+
+:::
+
+:::{.fragment}
+
+**It was hidden or limited.** A value is suppressed for privacy, or falls below a detection limit.
+
+:::
+
+:::{.fragment}
+
+**It was never collected.** Some measurements are only taken for a subset of the sample, or the study design changed midway.
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+In our EMS data, the `precip_type`, `temp_f`, and `precip_mm_hr` columns may be missing for a reason as mundane as a weather feed being down. In the penguins, two birds were presumably observed but never measured. The *why* shapes what we can safely do about it.
+
+:::
+
+</div>
+
+## Does Missingness Have a Pattern?
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Statisticians describe three *mechanisms* for how missingness relates to the data.
+
+:::
+
+:::{.fragment}
+
+**Missing Completely at Random (MCAR):** Whether a value is missing is unrelated to *anything* -- observed or unobserved. A lab sample is dropped on the floor. The complete cases are just a random sample of all cases.
+
+:::
+
+:::{.fragment}
+
+**Missing at Random (MAR):** Whether a value is missing depends on *other variables we observed*, but not on the missing value itself (once we account for those variables). A weather feed is down more often at certain stations.
+
+:::
+
+:::{.fragment}
+
+**Missing Not at Random (MNAR):** Whether a value is missing depends on *the missing value itself*. A traffic sensor that overloads and fails exactly when traffic is gridlocked.
+
+:::
+
+:::{.fragment}
+
+**The catch:** We can look for evidence *against* MCAR by comparing complete and incomplete cases. But the data alone *cannot* tell MAR from MNAR -- the evidence we'd need is exactly what's missing. Deciding between them takes subject-matter knowledge.
+
+:::
+
+</div>
+
+## What Does the EMS Missingness Look Like?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+The `gg_miss_fct()` function shows the percentage of missing values in each variable, across the levels of a categorical variable -- here, the *station*.
+
+:::
+
+::::{.columns}
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 5
+#| fig.width: 8
+
+train |>
+  select(all_of(ems_predictors), station_id) |>
+  gg_miss_fct(fct = station_id)
+```
+
+:::
+
+:::
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+We can also just use a tabular description, using `group_by()`.
+
+```{r}
+#| echo: false
+#| eval: true
+
+train |>
+  group_by(staffing_model) |>
+  summarize(`% Road Type Missing` = 100 * mean(is.na(road_type)),
+            `% Weather Missing` = 100 * mean(is.na(precip_type)),
+            `% Visibility Missing` = 100 * mean(is.na(visibility_mi)),
+            `% Traffic Missing` = 100 * mean(is.na(traffic_index))) |>
+  rename(`Staffing Model` = staffing_model) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 15)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+Road type is missing at about the same rate everywhere -- consistent with MCAR. The weather columns are a different story: they are missing about *twice* as often for on-call stations, and for some stations in particular. That's *not* MCAR. It looks like MAR, since it depends on things we've observed (the station) -- but we can't rule out that it also depends on the weather itself.
+
+:::
+
+</div>
+
+## Missing Together
+
+<div style="font-size:16pt">
+
+::::{.columns}
+
+:::{.column width="60%"}
+
+:::{.fragment}
+
+Missing values often come in *packages*. An UpSet plot shows which combinations of variables go missing in the same rows:
+
+:::
+
+:::
+
+:::{.column width="40%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+#| fig-align: center
+#| fig.height: 4.5
+#| fig.width: 9
+
+train |>
+  select(all_of(miss_numeric), 
+         precip_type, road_type) |>
+  gg_miss_upset(nsets = 7)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.5
+
+train |>
+  select(all_of(miss_numeric), precip_type, road_type) |>
+  gg_miss_upset(nsets = 7)
+```
+
+:::
+
+:::{.fragment}
+
+`temp_f`, `precip_mm_hr`, and `precip_type` are missing in *exactly the same calls* -- one failure, three missing values. Missing `visibility_mi`, `traffic_index`, `units_available`, and `road_type` show up on their own.
+
+:::
+
+</div>
+
+## Strategies for Missing Data
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+There are four broad ways to handle a variable with missing values:
+
+:::
+
+1. **Drop the variable.** Remove the column from the analysis.
+
+2. **Drop the rows.** Keep only the *complete cases* -- observations with no missing values in the variables we're using.
+
+3. **Make "missing" a category.** For categorical variables, treat a missing value as its own level.
+
+4. **Impute.** Replace each missing value with a plausible value.
+
+:::{.fragment}
+
+None of these is *always* right. The best choice depends on how much is missing, why it's missing, and what we plan to do with the model.
+
+:::
+
+</div>
+
+## Strategies: Dropping Variables or Rows
+
+<div style="font-size:16pt">
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+**Dropping a Variable**
+
+:::
+
+:::{.fragment}
+
+**Advantages:**
+
++ Simple, and no observations are lost
++ Sensible when a variable is mostly missing, or unlikely to matter
+
+:::
+
+:::{.fragment}
+
+**Drawbacks:**
+
++ Throws away whatever information the variable carried -- possibly a very useful predictor
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+**Dropping Rows** (complete-case analysis)
+
+:::
+
+:::{.fragment}
+
+**Advantages:**
+
++ Simple -- and it's what the `"lm"` *engine* does by default, quietly.
++ If the data are MCAR, the remaining rows are a random sample, so estimates are unbiased (just less precise).
+
+:::
+
+:::{.fragment}
+
+**Drawbacks:**
+
++ Loses data, and sometimes a lot of it
++ If the data aren't MCAR, the remaining rows are *not* representative, which can bias results
++ A model trained this way has no answer for a *new* observation with a missing value
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Dropping Rows Costs More Than It Looks
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Every variable we add is another chance for a row to be dropped. If each of $k$ variables is independently missing a fraction $p$ of the time, only $(1 - p)^k$ of the rows are complete:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+crossing(`Variables` = c(5, 10, 20, 50),
+         `% Missing in Each` = c(1, 2, 5)) |>
+  mutate(`% of Rows Kept` = 100 * (1 - `% Missing in Each` / 100)^Variables) |>
+  pivot_wider(names_from = `% Missing in Each`,
+              values_from = `% of Rows Kept`,
+              names_prefix = "Each Missing ") |>
+  mutate(across(starts_with("Each"), \(x) paste0(round(x, 1), "%"))) |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+drop_summary <- train |>
+  mutate(any_missing = if_any(all_of(ems_predictors), is.na)) |>
+  group_by(any_missing) |>
+  summarize(Calls = n(),
+            `% Rural` = 100 * mean(zone == "rural"),
+            `Avg Distance (mi)` = mean(distance_mi),
+            `Avg Response (min)` = mean(response_time_min)) |>
+  mutate(any_missing = if_else(any_missing, "Has a Missing Value", "Complete"))
+
+drop_summary |>
+  rename(`Call` = any_missing) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+In our EMS data, dropping every call with *any* missing predictor would remove about `r round(100 * drop_summary$Calls[drop_summary$any_missing == "Has a Missing Value"] / sum(drop_summary$Calls), 1)`% of the calls.
+
+:::
+
+:::{.fragment}
+
+And the calls we'd drop aren't a random sample. They are somewhat more likely to be rural, and slower. **Dropping rows changes the population we're modeling.**
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Strategies: Missing as a Category
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+For a *categorical* variable, we can treat missing as just another level. We've already done this with `step_unknown()`:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+recipe(response_time_min ~ road_type + precip_type + ..., data = train) |>
+  step_unknown(road_type, precip_type)
+```
+
+:::
+
+:::{.fragment}
+
+**Advantages:** Keeps every row. Lets the model learn whether "missing" goes along with a different response. Works at prediction time.
+
+:::
+
+:::{.fragment}
+
+**Drawbacks:** The `unknown` group may be tiny, or a mix of unrelated reasons for missingness. In an inference setting, its coefficient isn't a *real* group's effect.
+
+:::
+
+:::{.fragment}
+
+For a *numerical* variable there's no "level" to add. The closest analog is a **missing indicator** -- a $0/1$ column recording whether the value was missing -- kept alongside a filled-in value. That brings us to imputation.
+
+:::
+
+</div>
+
+## Strategies: Imputation
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+*Imputation* replaces each missing value with a plausible value, so that every row and every variable can stay in the model.
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+**Simple Imputation:**
+
++ The **mean** of the observed values (numerical)
++ The **median** of the observed values (numerical, less sensitive to skew and outliers)
++ The **mode** -- the most common level (categorical)
++ A **constant** we choose
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+**Model-Based Imputation:**
+
++ *Predict* the missing value from the other variables, using regression, nearest neighbors, or trees
++ Can add *randomness*, so imputed values reflect uncertainty (this is the idea behind **multiple imputation**)
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**Advantages:** Keeps all of the rows *and* all of the variables. Gives us a way to handle new observations with missing values.
+
+:::
+
+:::{.fragment}
+
+**Drawbacks:** The filled-in values are *guesses*, not data. Simple methods ignore every other variable. And a model fit to imputed values can't tell a guess from a measurement.
+
+:::
+
+:::{.fragment}
+
+Today we'll implement the *simple* methods. Let's see what they do.
+
+:::
+
+</div>
+
+## Statistical Learning Reminders
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+We've defined the statistical learning setting to be one where we come to our modeling scenarios with a pre-determined model form and our primary goal is *inference* (interpretation).
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're using data collected on penguins observed near Palmer Research Station in Antarctica.
+
+:::
+
+:::{.fragment}
+
+```{r}
+penguins |>
+  select(species, bill_depth_mm, flipper_length_mm, body_mass_g, sex, year) |>
+  head() |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+**Objective:** Our penguin data are (nearly) complete, so we'll *create* some missing data -- on purpose, and in a way we control -- and see how each strategy performs. We're not testing any new hypotheses. This is a demonstration of what *methods* do to our results.
+
+:::
+
+</div>
+
+## A Penguins Experiment
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We'll use the model from earlier in the semester -- body mass explained by flipper length *and* bill depth:
+
+$$\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{flipper length}\right) + \beta_2\cdot\left(\text{bill depth}\right)$$
+
+:::
+
+:::{.fragment}
+
+Now we'll delete about $30\%$ of the flipper lengths *completely at random* (MCAR) -- the friendliest kind of missingness.
+
+:::
+
+::::{.columns}
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+set.seed(11252026)
+
+penguins_miss <- penguins |>
+  mutate(flipper_obs = if_else(runif(n()) < 0.3,
+                               NA_real_,
+                               flipper_length_mm))
+
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+
+pen_full_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ flipper_length_mm + bill_depth_mm,
+                    data = penguins)) |>
+  fit(penguins)
+
+pen_cc_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ flipper_obs + bill_depth_mm,
+                    data = penguins_miss)) |>
+  fit(penguins_miss)
+
+pen_mean_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ flipper_obs + bill_depth_mm,
+                    data = penguins_miss) |>
+               step_impute_mean(flipper_obs)) |>
+  fit(penguins_miss)
+```
+
+:::
+
+:::
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+We now have three models:
+
++ **All Data:** the model we would have fit if nothing were missing
++ **Complete Cases:** drop the rows with a missing flipper length (the `"lm"` engine does this by default)
++ **Mean Imputed:** replace each missing flipper length with the mean of the observed ones
+
+:::
+
+:::{.fragment}
+
+`step_impute_mean()` is a feature-engineering step, just like `step_dummy()`. It *learns* the mean from the data it's given.
+
+:::
+
+:::
+
+::::
+
+```{r}
+#| include: false
+
+pen_tidy <- bind_rows(
+  pen_full_fit |> tidy(conf.int = TRUE) |>
+    mutate(Model = "All Data", `Penguins Used` = glance(pen_full_fit)$nobs),
+  pen_cc_fit |> tidy(conf.int = TRUE) |>
+    mutate(Model = "Complete Cases", `Penguins Used` = glance(pen_cc_fit)$nobs),
+  pen_mean_fit |> tidy(conf.int = TRUE) |>
+    mutate(Model = "Mean Imputed", `Penguins Used` = glance(pen_mean_fit)$nobs)
+) |>
+  mutate(term = str_replace(term, "flipper_obs", "flipper_length_mm"))
+
+pen_mean_data <- recipe(body_mass_g ~ flipper_obs + bill_depth_mm,
+                        data = penguins_miss) |>
+  step_impute_mean(flipper_obs) |>
+  prep() |>
+  bake(new_data = NULL) |>
+  mutate(Status = if_else(is.na(penguins_miss$flipper_obs), "Imputed", "Observed"))
+```
+
+</div>
+
+## What Mean Imputation Does to the Data
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+The mean-imputed data set looks complete. Here's what happened to the flipper lengths:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.8
+#| fig.width: 12
+
+p_all <- penguins |>
+  ggplot(aes(x = flipper_length_mm, y = body_mass_g)) +
+  geom_point(alpha = 0.6) +
+  labs(title = "All Data (Nothing Missing)",
+       x = "Flipper Length (mm)", y = "Body Mass (g)")
+
+p_imp <- pen_mean_data |>
+  ggplot(aes(x = flipper_obs, y = body_mass_g, color = Status)) +
+  geom_point(alpha = 0.6) +
+  scale_color_manual(values = c("Observed" = "grey40", "Imputed" = "red")) +
+  labs(title = "After Mean Imputation",
+       x = "Flipper Length (mm)", y = "Body Mass (g)")
+
+p_all | p_imp
+```
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+tibble(
+  Version = c("All Data", "Mean Imputed"),
+  `SD of Flipper Length` = c(sd(penguins$flipper_length_mm),
+                             sd(pen_mean_data$flipper_obs)),
+  `Correlation With Body Mass` = c(cor(penguins$flipper_length_mm,
+                                       penguins$body_mass_g),
+                                   cor(pen_mean_data$flipper_obs,
+                                       pen_mean_data$body_mass_g))
+) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+Every imputed penguin lands on the *same* vertical line, regardless of its body mass or bill depth. The variable's spread shrinks and its relationship with body mass weakens -- the imputed rows carry no information about how flipper length and body mass go together.
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## What Mean Imputation Does to Our Model
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+pen_tidy |>
+  filter(term != "(Intercept)") |>
+  select(Model, term, estimate, conf.low, conf.high, `Penguins Used`) |>
+  rename(Term = term, Estimate = estimate, `Lower` = conf.low, `Upper` = conf.high) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+**Complete cases** give estimates close to the all-data estimates, with wider intervals -- we have fewer penguins' worth of information, and the model says so.
+
+:::
+
+:::{.fragment}
+
+**Mean imputation** is another story. The flipper length coefficient shrank from about `r f1(cf(pen_tidy |> filter(Model == "All Data"), "flipper_length_mm"))` to `r f1(cf(pen_tidy |> filter(Model == "Mean Imputed"), "flipper_length_mm"))`. And the bill depth coefficient went from about $`r f1(cf(pen_tidy |> filter(Model == "All Data"), "bill_depth_mm"))`$ to $`r f1(cf(pen_tidy |> filter(Model == "Mean Imputed"), "bill_depth_mm"))`$ -- *it changed sign*. Bill depth is associated with flipper length, so when flipper length's information was replaced by a constant, bill depth took credit for some of what flipper length was explaining.
+
+:::
+
+:::{.fragment}
+
+The model *thinks* it has `r glance(pen_mean_fit)$nobs` penguins' worth of flipper lengths. It has `r glance(pen_cc_fit)$nobs`. Nothing in the output warns us.
+
+:::
+
+</div>
+
+## Why Imputation Doesn't Fit the Statistical Learning Setting
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+In the statistical learning setting, we want to estimate *associations* and quantify our *uncertainty* about them. Single imputation followed by an ordinary analysis works against both goals:
+
+:::
+
+:::{.fragment}
+
+**The model treats guesses as data.** It counts every imputed value as a real observation, so it believes it has more information than it does. Standard errors, confidence intervals, and p-values are computed as if nothing were missing.
+
+:::
+
+:::{.fragment}
+
+**Relationships get distorted.** Mean imputation shrinks variances and weakens correlations, so coefficients can be biased -- even changing sign, as we saw.
+
+:::
+
+:::{.fragment}
+
+**The distortion doesn't announce itself.** The imputed data set looks complete, and the model output looks just as authoritative as it would have with real data.
+
+:::
+
+:::{.fragment}
+
+**This doesn't mean "never impute for inference."** It means a *single* guess for each missing value isn't enough. Doing it properly requires accounting for the uncertainty in the guesses.
+
+:::
+
+</div>
+
+## What About Multiple Imputation?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+***Note.*** This particular topic is somewhat out of scope for our course, but knowing that such a methodology exists is useful.
+
+:::
+
+:::{.fragment}
+
+**Multiple imputation** keeps the benefits of imputation and fixes the uncertainty problem. Instead of filling in *one* value for each missing entry, we fill in *several* -- and let the disagreement between them tell us how uncertain we are.
+
+:::
+
+:::{.fragment}
+
+**How it works:**
+
+1. **Impute** the missing values $m$ times (often $m = 5$ to $50$). Each time, imputed values are *drawn at random* from a model for the missing data given the observed data, so the $m$ completed data sets differ.
+2. **Fit** the same model to each of the $m$ completed data sets.
+3. **Pool** the results. For a coefficient with estimates $\hat{Q}_1, \dots, \hat{Q}_m$ and squared standard errors $U_1, \dots, U_m$ (*Rubin's rules*):
+
+:::
+
+:::{.fragment}
+
+$$\bar{Q} = \frac{1}{m}\sum_{j=1}^m \hat{Q}_j \qquad \bar{U} = \frac{1}{m}\sum_{j=1}^m U_j \qquad B = \frac{1}{m-1}\sum_{j=1}^m \left(\hat{Q}_j - \bar{Q}\right)^2 \qquad T = \bar{U} + \left(1 + \frac{1}{m}\right)B$$
+
+:::
+
+:::{.fragment}
+
+The pooled estimate is $\bar{Q}$, and its standard error is $\sqrt{T}$. The term $\bar{U}$ is the usual within-data-set uncertainty, and $B$ is the *between-imputation* variance. If the completed data sets all agree, $B$ is small and missingness cost us little. If they disagree, $B$ grows and our standard errors grow with it.
+
+:::
+
+:::{.fragment}
+
+Multiple imputation generally assumes the data are MAR, and is available in R through the `{mice}` package. We won't implement it today -- but you should know it's the principled option when inference matters and a lot is missing.
+
+:::
+
+</div>
+
+## What Should We Do in the Statistical Learning Setting?
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+**Quantify and report it.** How much is missing, and in which variables? Report how many observations a model *actually used* -- remember that the `"lm"` engine won't announce the rows it dropped.
+
+:::
+
+:::{.fragment}
+
+**Investigate why.** Look for patterns against the variables you *do* have, and talk to whoever collected the data. The mechanism decides which approaches are defensible.
+
+:::
+
+:::{.fragment}
+
+**If a little is missing and it looks MCAR:** complete-case analysis is often reasonable. We lose precision, but not (much) validity.
+
+:::
+
+:::{.fragment}
+
+**If a lot is missing, or it isn't MCAR:** multiple imputation (or another principled method) is the better choice, ideally along with a check of how sensitive conclusions are to our assumptions.
+
+:::
+
+:::{.fragment}
+
+**Avoid** filling in a single value (the mean, the median) and then analyzing the result as if it were real. And always avoid imputing the *response* -- we'd be inventing the very thing we're trying to study.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, return to the penguins experiment:
+
+:::
+
+1. Change the fraction of missing flipper lengths to $10\%$ and then to $50\%$. How do the three models' coefficients change?
+2. Replace `step_impute_mean()` with `step_impute_median()`. Do the conclusions change?
+3. Delete bill depths instead of flipper lengths. Is the damage from mean imputation the same? Why or why not?
+4. Try a different seed. How stable are the conclusions? Is a single run enough to trust?
+5. Compare a complete-case model that uses `sex` with one that uses `step_unknown(sex)`. How many penguins does each use? What would the coefficient on `sex_unknown` represent?
+
+</div>
+
+## Machine Learning Reminders
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+We've defined the machine learning setting to be one where we come to our modeling scenarios from an exploratory standpoint and where our primary goal is *prediction*.
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're using data collected on emergency medical response times, and our objective is to predict how long an EMS team will take to arrive on the scene of an emergency, from the instant a 911 call is placed.
+
+:::
+
+:::{.fragment}
+
+**Today's Focus:** Several predictors we've been leaving out -- weather, visibility, traffic, and units available -- have missing values. Can we put them to work? And what's the best way to handle the missing values?
+
+:::
+
+:::{.fragment}
+
+We'll split the data in *exactly* the same way as always, so comparisons with our earlier models are fair:
+
+```{r}
+#| echo: true
+#| eval: false
+
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+```
+
+:::
+
+:::{.fragment}
+
+As always, the `test` set stays locked away.
+
+:::
+
+</div>
+
+## Predictors With Missing Values
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+Here are the five *numerical* predictors with missing values, summarized in the `train`ing data:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+train |>
+  summarize(across(all_of(miss_numeric),
+                   list(pct = \(x) 100 * mean(is.na(x)),
+                        mean = \(x) mean(x, na.rm = TRUE),
+                        median = \(x) median(x, na.rm = TRUE)))) |>
+  pivot_longer(everything(),
+               names_to = c("Variable", ".value"),
+               names_pattern = "(.*)_(pct|mean|median)") |>
+  rename(`% Missing` = pct, Mean = mean, Median = median) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+The categorical predictors `road_type` and `precip_type` also have missing values, but `step_unknown()` already handles those.
+
+:::
+
+:::{.fragment}
+
+For some variables the mean and median nearly agree. For `visibility_mi` and `precip_mm_hr` they don't. Which should we use to fill in a missing value?
+
+:::
+
+</div>
+
+## Mean or Median?
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.8
+#| fig.width: 12
+
+p_vis <- train |>
+  ggplot(aes(x = visibility_mi)) +
+  geom_histogram(bins = 30, fill = "grey70", color = "white") +
+  geom_vline(xintercept = mean(train$visibility_mi, na.rm = TRUE),
+             color = "blue", linewidth = 1.2) +
+  geom_vline(xintercept = median(train$visibility_mi, na.rm = TRUE),
+             color = "red", linewidth = 1.2, linetype = "dashed") +
+  labs(title = "Visibility", x = "Visibility (mi)", y = "Calls")
+
+p_precip <- train |>
+  ggplot(aes(x = precip_mm_hr)) +
+  geom_histogram(bins = 30, fill = "grey70", color = "white") +
+  geom_vline(xintercept = mean(train$precip_mm_hr, na.rm = TRUE),
+             color = "blue", linewidth = 1.2) +
+  geom_vline(xintercept = median(train$precip_mm_hr, na.rm = TRUE),
+             color = "red", linewidth = 1.2, linetype = "dashed") +
+  labs(title = "Precipitation Rate", x = "Precipitation (mm/hr)", y = "Calls")
+
+p_vis | p_precip
+```
+
+:::
+
+:::{.fragment}
+
+The solid blue line is the mean; the dashed red line is the median. Both variables are heavily *skewed*: about `r round(100 * mean(train$visibility_mi == 10, na.rm = TRUE))`% of visibility readings sit at the 10 mile maximum, and most hours are dry.
+
+:::
+
+:::{.fragment}
+
+When a distribution is skewed, the mean gets pulled toward the tail and may describe *no* typical observation. The median is a better "typical value" -- though neither knows anything about the *other* variables.
+
+:::
+
+</div>
+
+## Building the Recipes
+
+<div style="font-size:14pt">
+
+:::{.fragment fragment-index=1}
+
+We'll start with our best categorical-predictor recipe from before, now including the five predictors with missing values. Each strategy is that recipe plus a step or two:
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment fragment-index=2}
+
+```{r}
+#| echo: true
+#| eval: true
+
+full_rec <- recipe(
+  response_time_min ~ distance_mi + priority + 
+    station_units + active_incidents + short_crew + 
+    road_type + precip_type + call_type + zone + 
+    staffing_model + day_of_week + hour + temp_f + 
+    precip_mm_hr + visibility_mi + 
+    traffic_index + units_available,
+  data = train) |>
+  step_num2factor(hour, transform = \(x) x + 1,
+                  levels = as.character(0:23)) |>
+  step_unknown(road_type, precip_type) |>
+  step_novel(all_nominal_predictors()) |>
+  step_other(all_nominal_predictors(), threshold = 0.01) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors())
+```
+
+:::
+
+:::{.fragment fragment-index=4}
+
+```{r}
+#| echo: true
+#| eval: true
+
+mean_rec <- full_rec |>
+  step_impute_mean(all_numeric_predictors(),
+                   id = "impute_mean")
+
+median_rec <- full_rec |>
+  step_impute_median(all_numeric_predictors())
+
+mean_ind_rec <- full_rec |>
+  step_indicate_na(traffic_index, visibility_mi,
+                   units_available) |>
+  step_impute_mean(all_numeric_predictors())
+
+median_ind_rec <- full_rec |>
+  step_indicate_na(traffic_index, visibility_mi,
+                   units_available) |>
+  step_impute_median(all_numeric_predictors())
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment fragment-index=3}
+
+```{r}
+#| echo: true
+#| eval: true
+
+drop_cols_rec <- recipe(
+  response_time_min ~ distance_mi + priority + station_units +
+    active_incidents + short_crew + road_type + precip_type +
+    call_type + zone + staffing_model + day_of_week + hour,
+  data = train) |>
+  step_num2factor(hour, transform = \(x) x + 1,
+                  levels = as.character(0:23)) |>
+  step_unknown(road_type, precip_type) |>
+  step_novel(all_nominal_predictors()) |>
+  step_other(all_nominal_predictors(), threshold = 0.01) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors())
+
+drop_rows_rec <- full_rec |>
+  step_naomit(all_predictors())
+```
+
+:::
+
+:::{.fragment fragment-index=5}
+
+**Why no indicators for the weather variables?** `temp_f`, `precip_mm_hr`, and `precip_type` are missing in the *same* calls, and `step_unknown()` already gave `precip_type` an `unknown` level. That column *is* the missing indicator for all three.
+
+:::
+
+:::
+
+::::
+
+
+</div>
+
+## Imputation Is Learned From the Training Data
+
+<div style="font-size:16pt">
+
+:::{.fragment fragment-index=1}
+
+Like every other step in a recipe, imputation *learns* from the `train`ing data and applies exactly what it learned to everything else:
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment fragment-index=2}
+
+```{r}
+#| echo: true
+#| eval: false
+
+mean_rec |>
+  prep() |>
+  tidy(id = "impute_mean") |>
+  kable()
+```
+
+:::
+
+:::{.fragment fragment-index=3}
+
+These means come from the `train`ing set. A missing value in the validation data, the test data, or a brand new call is filled in with *these* numbers.
+
+:::
+
+:::{.fragment fragment-index=4}
+
+If we computed the means on the *whole* data set before splitting, information from the validation and test sets would seep into our preprocessing -- the same kind of **leakage** we've warned about before.
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment fragment-index=2}
+
+```{r}
+#| echo: false
+#| eval: true
+
+mean_rec |>
+  prep() |>
+  tidy(id = "impute_mean") |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 18) |>
+  scroll_box(height = "450px")
+```
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Comparing the Strategies
+
+<div style="font-size:14pt">
+
+:::{.fragment}
+
+We'll fit a linear regression model with each recipe and score it on the *validation* data:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+strategies <- list(
+  `Drop the variables` = drop_cols_rec,
+  `Drop the rows` = drop_rows_rec,
+  `Mean` = mean_rec,
+  `Median` = median_rec,
+  `Mean + indicators` = mean_ind_rec,
+  `Median + indicators` = median_ind_rec
+)
+
+strategy_fits <- strategies |>
+  map(\(rec) workflow() |>
+        add_model(lr_spec) |>
+        add_recipe(rec) |>
+        fit(train))
+
+score_on <- function(fit, data){
+  preds <- fit |> augment(data)
+  tibble(`Calls Scored` = sum(!is.na(preds$.pred)),
+         RMSE = if_else(all(is.na(preds$.pred)), NA_real_,
+                        rmse_vec(preds$response_time_min, preds$.pred)))
+}
+
+perf_all <- strategy_fits |>
+  imap(\(fit, nm) score_on(fit, validation) |> mutate(Strategy = nm)) |>
+  bind_rows() |>
+  select(Strategy, `Calls Scored`, RMSE)
+```
+
+```{r}
+#| echo: false
+#| eval: true
+
+perf_all |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+There are `r nrow(validation)` calls in the validation data. **Dropping the rows has the lowest RMSE** -- but look at how many calls it was scored on.
+
+:::
+
+:::{.fragment}
+
+A model trained on complete cases has *no prediction* for a call with a missing value, and `rmse()` quietly skips those calls. It looks best because it was never asked to predict the hard ones.
+
+:::
+
+</div>
+
+## An Apples-to-Apples Comparison
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+To compare fairly, let's score every strategy on the *same* calls: first the validation calls that are *complete*, and then those with at least one missing value.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+complete_val <- validation |>
+  drop_na(all_of(miss_numeric))
+
+incomplete_val <- validation |>
+  filter(if_any(all_of(miss_numeric), is.na))
+```
+
+```{r}
+#| echo: false
+#| eval: true
+
+perf_split <- strategy_fits |>
+  imap(\(fit, nm) tibble(
+    Strategy = nm,
+    `RMSE (Complete Calls)` = score_on(fit, complete_val)$RMSE,
+    `RMSE (Calls With Missing Values)` = score_on(fit, incomplete_val)$RMSE)) |>
+  bind_rows()
+
+perf_split |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+On the `r nrow(complete_val)` *complete* calls, dropping rows and imputing perform about the same -- imputation costs us nothing where we have complete data. On the `r nrow(incomplete_val)` calls *with* missing values, only the imputation strategies can make a prediction at all, and they still beat the model that never used the new predictors.
+
+:::
+
+:::{.fragment}
+
+Notice, too, that the mean and median versions barely differ, and the missing indicators barely help -- not enough to justify their inclusion. For these data, it seems the missingness itself is not telling the model anything actionable.
+
+:::
+
+</div>
+
+## Predictions When Values Are Missing
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+The real test of a strategy is a *new* call. Suppose a call comes in while the weather feed is down and the traffic data haven't arrived:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+new_call <- tibble(
+  zone = "suburban", road_type = "local", call_type = "trauma_mva",
+  precip_type = NA_character_, staffing_model = "on_call",
+  day_of_week = "Sat", hour = 8, distance_mi = 4, priority = 2,
+  station_units = 3, active_incidents = 4, short_crew = 0,
+  temp_f = NA_real_, precip_mm_hr = NA_real_, visibility_mi = NA_real_,
+  traffic_index = NA_real_, units_available = 2
+)
+```
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+strategy_fits |>
+  imap(\(fit, nm) predict(fit, new_call) |> mutate(Strategy = nm)) |>
+  bind_rows() |>
+  select(Strategy, .pred) |>
+  rename(`Predicted Response Time (min)` = .pred) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+The model that dropped its rows can't answer -- we get `NA`. (The model that dropped the *variables* answers, but it ignores weather and traffic entirely.) The imputation models fill in what they learned from the `train`ing data and keep going.
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**In a deployed model, dropping rows isn't a strategy at all.** We can drop rows to *train*, but a new observation with a missing value still needs an answer.
+
+:::
+
+</div>
+
+## Beyond the Mean and Median
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+The mean and median ignore every other variable. If a call is short and in light traffic, why impute the *average* traffic index? Model-based imputation uses the other predictors to make a more informed guess. We won't implement these today, but you'll see them in the wild:
+
+:::
+
++ **Linear regression imputation:** predict the missing value from the other variables with a regression model (`step_impute_linear()`).
++ **Nearest neighbors:** use the values from the most similar complete observations (`step_impute_knn()`).
++ **Tree-based imputation:** fit trees that predict the missing value from the other variables (`step_impute_bag()`).
+
+:::{.fragment}
+
+**Trade-offs:** These can capture relationships between variables that the mean and median can't, but they are slower (sometimes *much* slower on a large data set), more complicated to explain, and one more thing that can go wrong. As always, **new complexity has to earn its place on the validation data.** In our case, with modest missingness in fairly weak predictors, it's not obvious that it would.
+
+:::
+
+</div>
+
+## Cautions When Imputing
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**Imputed values aren't measurements.** A model can't distinguish a real traffic index from a filled-in one. If a predictor is missing for a large share of the data, we are asking the model to learn from a lot of guesses.
+
+:::
+
+:::{.fragment}
+
+**Impute after splitting.** Learn the imputation values from `train`ing data only, and apply them to validation, test, and new data. Our recipes do this for us.
+
+:::
+
+:::{.fragment}
+
+**Imputation can hide a data quality problem.** If a feed is down for $4\%$ of calls, filling in a mean makes the problem invisible. Someone should probably fix the feed.
+
+:::
+
+:::{.fragment}
+
+**Missingness can change after deployment.** A model trained when $3\%$ of traffic values were missing may be asked to work when $30\%$ are. Monitor the missing rate along with the model's performance.
+
+:::
+
+:::{.fragment}
+
+**Missing can be informative.** Our indicators didn't help here, but they might in another setting -- if, say, a value is missing *because* the situation is unusual.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, return to the EMS models:
+
+:::
+
+1. Create an indicator for *every* variable with missing values (`step_indicate_na()` with no variables named). Use `prep()` and `bake()` to look at the new columns. What do you notice about the indicators for `temp_f`, `precip_mm_hr`, and `precip_type`?
+2. Delete an additional $30\%$ of `traffic_index` values, completely at random, in the `train`ing *and* `validation` data. Repeat the comparison of strategies. What changes?
+3. What value would you impute for `precip_mm_hr` when the weather feed is down: the mean, the median, or something else? What does each say about the weather?
+4. Suppose that next year the traffic data are missing for $30\%$ of calls. How would each of our six models cope? How could we find out *before* it happens?
+
+</div>
+
+## Summary
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Missing data is *common*, and it arises for many reasons. How we should handle it depends on the **mechanism**: MCAR, MAR, or MNAR. The data alone can't distinguish MAR from MNAR. Our basic strategies are to **drop variables**, **drop rows**, make **missing a category**, or **impute** -- each with its own costs.
+
+:::
+
+:::{.fragment}
+
+**In the *statistical learning* setting**, we saw that dropping rows costs more than it looks and can change the population we're studying, and that simple imputation can badly distort relationships -- the bill depth coefficient *changed sign* -- while the model gives no hint that anything is wrong. Single imputation treats guesses as data, so it doesn't belong in an inference workflow. **Multiple imputation** accounts for the uncertainty by imputing several times and pooling with Rubin's rules.
+
+:::
+
+:::{.fragment}
+
+**In the *machine learning* setting**, we put predictors with missing values to work. Dropping rows looked best only because it skipped the hardest calls and can't predict for a new call with missing values. Simple imputation, learned from the `train`ing data, performed well and handled new calls gracefully. Missing indicators and the choice of mean versus median made little difference here.
+
+:::
+
+:::{.fragment}
+
+**The common thread:** The question isn't just *how* to fill in a missing value -- it's *why* it's missing, and what we plan to do with the model afterward.
+
+:::
+
+</div>
+
+## Next Time...
+
+<center>
+
+<font size="120pt"><br/> Higher-Order Terms: *Curvi-Linear* Regression
+</font>
+
+</center>

@@ -1,0 +1,1404 @@
+---
+title: "Higher-Order Terms: Curvi-Linear Regression"
+author: Dr. Gilbert
+format:
+  revealjs:
+    smaller: true
+date: today
+date-format: long
+theme: serif
+incremental: true
+---
+
+```{r global-options, include=FALSE}
+library(tidyverse)
+library(tidymodels)
+library(patchwork)
+library(kableExtra)
+library(memer)
+tidymodels_prefer()
+
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+
+boston <- read_csv("https://raw.githubusercontent.com/selva86/datasets/master/BostonHousing.csv")
+
+ems <- read_csv("https://raw.githubusercontent.com/agmath/RegressionCourse/refs/heads/main/Updated/ems_response_times.csv")
+
+options(kable_styling_bootstrap_options = c("hover", "striped"))
+options(knitr.kable.NA = "--")
+options(scipen = 999)
+
+# Helpers for formatting model output compactly on slides
+fmt_p <- function(p){
+  ifelse(is.na(p), "--", ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p)))
+}
+
+# Helpers for pulling numbers out of tidy() output for inline text
+f1 <- function(x) sprintf("%.1f", x)
+f2 <- function(x) sprintf("%.2f", x)
+f3 <- function(x) sprintf("%.3f", x)
+cf <- function(td, nm, what = "estimate") td[[what]][td$term == nm]
+
+#Set ggplot base theme
+theme_set(theme_bw(base_size = 14))
+```
+
+```{r setup-split, include=FALSE}
+# The split is shown (not run) on the Machine Learning Reminders slide.
+# It is run here so that our exploration of the EMS data uses the training data only.
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+```
+
+```{css}
+code.sourceCode {
+  font-size: 1.3em;
+  /* or try font-size: xx-large; */
+}
+
+a {
+  color: purple;
+}
+
+a:link {
+  color: purple;
+}
+
+a:visited {
+  color: purple;
+}
+```
+
+## The Highlights
+
+<div style="font-size:18pt">
+
++ Can we explain more, or predict better, if we're not restricted to straight lines?
+
+::::{.columns}
+
+:::{.column width="50%"}
+
++ The Statistical Learning Setting
+
+  + Why might we *hypothesize* a curved relationship?
+  + What are higher-order (polynomial) terms, and why is the model still "linear"?
+  + What does a squared term allow for -- and what does it assume?
+  + How do we include polynomial terms in a *recipe* with `step_poly()`?
+  + How do we decide whether a curved term is worth keeping?
+
+:::
+
+:::{.column width="50%"}
+
++ The Machine Learning Setting
+
+  + Does one of our EMS predictors have a curved relationship with response time?
+  + How many degrees of curvature should we allow?
+  + Does the added flexibility improve predictions on the validation data?
+
+:::
+
+::::
+
+</div>
+
+## Statistical Learning Reminders
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+We've defined the statistical learning setting to be one where we come to our modeling scenarios with a pre-determined model form and our primary goal is *inference* (interpretation).
+
+:::
+
+:::{.fragment}
+
+**The Data:** The penguins haven't given us much evidence of *curved* relationships, so we'll switch data sets for the first half of today. The Boston housing data describe neighborhoods in 1970s Boston, along with the median home value in each. It is a famous (and problematic) data set -- it includes a variable built from racial composition that we will *not* use.
+
+:::
+
+:::{.fragment}
+
+```{r}
+boston |>
+  select(medv, lstat, age, chas, rm, crim) |>
+  head() |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+**Our Variables:** `medv` is the median home value (in $1000s), `lstat` is the percentage of residents of lower socioeconomic status, `age` is the percentage of homes built before 1940, and `chas` indicates whether the neighborhood borders the Charles River ($1$) or not ($0$).
+
+:::
+
+:::{.fragment}
+
+**Objective:** Understand how `lstat`, `age`, and `chas` are associated with median home values -- and whether those associations are *straight lines*. Since this is the statistical learning setting, we use all `r nrow(boston)` neighborhoods.
+
+:::
+
+</div>
+
+## Motivation: A Straight-Line Model
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+Let's start with the relationship between `lstat` and `medv`, and a linear regression line through it.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 4.2
+#| fig.width: 8
+
+boston |>
+  ggplot(aes(x = lstat, y = medv)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", se = FALSE, linewidth = 1.5) +
+  labs(x = "% Lower Socioeconomic Status",
+       y = "Median Home Value ($1000s)")
+```
+
+:::
+
+:::{.fragment}
+
+This line doesn't seem to follow the data very well. It sits *below* the points at both ends and *above* them in the middle. That is exactly the kind of pattern our residual plots are designed to reveal.
+
+:::
+
+</div>
+
+## Motivation: What the Residuals Say
+
+<div style="font-size:16pt">
+
+```{r}
+#| echo: true
+#| eval: true
+
+slr_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(medv ~ lstat, data = boston)) |>
+  fit(boston)
+```
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.8
+#| fig.width: 8
+
+slr_fit |>
+  augment(boston) |>
+  mutate(.resid = medv - .pred) |>
+  ggplot(aes(x = .pred, y = .resid)) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = 0, color = "red", linewidth = 1) +
+  geom_smooth(se = TRUE, color = "blue") +
+  labs(x = "Predicted Median Home Value ($1000s)",
+       y = "Residual")
+```
+
+:::
+
+:::{.fragment}
+
+The residuals aren't scattered randomly around zero. They are *positive* at the left, *negative* in the middle, and *positive* again at the right. A violation of the *linearity* assumption, with a clear shape to it.
+
+:::
+
+</div>
+
+## Motivation
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig-height: 9
+#| fig-width: 5
+
+meme_get("HotlineDrake") |>
+  meme_text_drake(top = "Linear Regression", bot = "")
+```
+
+:::
+
+</div>
+
+## Motivation
+
+<div style="font-size:16pt">
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig-height: 9
+#| fig-width: 5
+
+meme_get("HotlineDrake") |>
+  meme_text_drake(top = "Linear Regression", bot = "Curvi-Linear Regression")
+```
+
+</div>
+
+## Why Hypothesize Curvature?
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Residual plots can *tell* us that a line isn't enough. But we shouldn't wait for the data to surprise us -- we can often *anticipate* curvature from what we know about the situation:
+
+:::
+
+:::{.fragment}
+
+**Diminishing returns:** Each additional hour of studying helps, but by less and less.
+
+:::
+
+:::{.fragment}
+
+**Thresholds and saturation:** A fertilizer helps up to a point, and then it stops helping.
+
+:::
+
+:::{.fragment}
+
+**"Too little" and "too much" are both bad:** Yield is poor in very cold *and* very hot weather. Response times may be slow in both very light *and* very heavy traffic.
+
+:::
+
+:::{.fragment}
+
+**Rates that compound or decay:** Effects that multiply don't add up in a straight line.
+
+:::
+
+:::{.fragment}
+
+In every case, a *straight line* says that the change associated with a unit increase in $x$ is the same everywhere. A curved model lets that change depend on where we are along $x$.
+
+:::
+
+</div>
+
+## Higher-Order Terms
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+A *higher-order term* is a predictor raised to a power greater than one. We've been using *first-order* terms all semester:
+
+$$\mathbb{E}\left[y\right] = \beta_0 + \beta_1\cdot x$$
+
+:::
+
+:::{.fragment}
+
+A *second-order* (quadratic) model adds a squared term:
+
+$$\mathbb{E}\left[y\right] = \beta_0 + \beta_1\cdot x + \beta_2\cdot x^2$$
+
+:::
+
+:::{.fragment}
+
+And a *third-order* (cubic) model adds a cubed term:
+
+$$\mathbb{E}\left[y\right] = \beta_0 + \beta_1\cdot x + \beta_2\cdot x^2 + \beta_3\cdot x^3$$
+
+:::
+
+:::{.fragment}
+
+**This is still a *linear* regression model.** "Linear" refers to how the *coefficients* enter the model -- each $\beta$ multiplies a column of data. $x^2$ is just one more column, which we create from $x$. Everything we already know -- least squares, term-based tests, $R^2$, residual analysis -- carries over.
+
+:::
+
+</div>
+
+## What Does a Squared Term Allow For?
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+Adding $\beta_2\cdot x^2$ allows the fitted relationship to *bend*. The sign of $\beta_2$ determines which way.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.4
+#| fig.width: 11
+
+tibble(x = seq(-3, 3, length.out = 200)) |>
+  mutate(`Positive Squared Coefficient (Opens Up)` = 1 + 0.5 * x + x^2,
+         `Zero Squared Coefficient (A Line)` = 1 + 0.5 * x,
+         `Negative Squared Coefficient (Opens Down)` = 1 + 0.5 * x - x^2) |>
+  pivot_longer(-x, names_to = "Model", values_to = "y") |>
+  mutate(Model = fct_inorder(Model)) |>
+  ggplot(aes(x = x, y = y)) +
+  geom_line(linewidth = 1.5, color = "purple") +
+  facet_wrap(~Model) +
+  labs(x = "x", y = "Expected Response")
+```
+
+:::
+
+:::{.fragment}
+
+When $\beta_2 = 0$, the squared term vanishes and we're back to a straight line. So the *test for $\beta_2$* is also a test of whether curvature is needed at all.
+
+:::
+
+:::{.fragment}
+
+A *cubic* term allows a second bend (an "S" shape). In general, a degree-$d$ polynomial can bend up to $d - 1$ times.
+
+:::
+
+</div>
+
+## Fitting Higher-Degree Polynomials
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Here are polynomial fits of degree 1, 2, 3, and 6 to `lstat` and `medv`:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 4.3
+#| fig.width: 9
+
+boston |>
+  ggplot(aes(x = lstat, y = medv)) +
+  geom_point(alpha = 0.3) +
+  geom_smooth(aes(color = "Degree 1"), method = "lm",
+              formula = y ~ poly(x, 1), se = FALSE, linewidth = 1.3) +
+  geom_smooth(aes(color = "Degree 2"), method = "lm",
+              formula = y ~ poly(x, 2), se = FALSE, linewidth = 1.3) +
+  geom_smooth(aes(color = "Degree 3"), method = "lm",
+              formula = y ~ poly(x, 3), se = FALSE, linewidth = 1.3) +
+  geom_smooth(aes(color = "Degree 6"), method = "lm",
+              formula = y ~ poly(x, 6), se = FALSE, linewidth = 1.3) +
+  labs(x = "% Lower Socioeconomic Status",
+       y = "Median Home Value ($1000s)",
+       color = "Polynomial")
+```
+
+:::
+
+:::{.fragment}
+
+The line misses the curve entirely. The quadratic captures most of it. Degrees 3 and 6 are more flexible, but the improvement looks smaller -- and they start chasing the particulars of *this* sample, especially in the right tail where there are few neighborhoods.
+
+:::
+
+</div>
+
+## What Are We Assuming?
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Including a polynomial term in a model is a *modeling assumption*, just like including a straight line was.
+
+:::
+
+:::{.fragment}
+
+**We assume a polynomial shape.** The relationship is *smooth* and takes the form of a parabola (or a cubic, and so on) -- it can't have abrupt jumps, or flat stretches followed by sudden changes.
+
+:::
+
+:::{.fragment}
+
+**We assume the *same* curve everywhere.** One set of coefficients describes the entire range of $x$. If the shape differs between regions of the data, one polynomial won't capture it.
+
+:::
+
+:::{.fragment}
+
+**Everything else is still additive.** Adding $x^2$ for one predictor doesn't change how the *other* predictors enter the model. If the curve for $x$ should look different depending on another variable, that's an *interaction* -- our topic for next time.
+
+:::
+
+:::{.fragment}
+
+**We assume the curve continues beyond the data.** A polynomial must go *somewhere* outside the range we observed -- and it can curve in ways the real relationship never would. Predicting outside the range of our data (*extrapolating*) is risky for any model, and more so for polynomials.
+
+:::
+
+</div>
+
+## Polynomial Terms in a Recipe
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+We create polynomial columns with `step_poly()`, like any other feature-engineering step:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+#| code-line-numbers: "|2|"
+
+quad_rec <- recipe(medv ~ lstat + age + chas, data = boston) |>
+  step_poly(lstat, degree = 2, options = list(raw = TRUE))
+```
+
+:::
+
+:::{.fragment}
+
+The `degree` argument sets the highest power. `step_poly()` *replaces* `lstat` with columns for each power:
+
+```{r}
+#| echo: false
+#| eval: true
+
+quad_rec |>
+  prep() |>
+  bake(new_data = NULL) |>
+  head() |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+Those are `lstat` and `lstat`$^2$ -- the same columns we could have built by hand.
+
+:::
+
+</div>
+
+## What Does `raw = TRUE` Do?
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+By default, `step_poly()` builds *orthogonal* polynomials -- re-scaled columns that are *uncorrelated* with one another. With `raw = TRUE`, we get the plain powers: $x$, $x^2$, $x^3$, and so on.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+raw_cors <- cor(boston$lstat, boston$lstat^2)
+orth_terms <- poly(boston$lstat, degree = 2)
+orth_cors <- cor(orth_terms[, 1], orth_terms[, 2])
+```
+
+:::
+
+:::{.fragment}
+
+The correlation between `lstat` and `lstat`$^2$ is about `r f3(raw_cors)`, while the correlation between the two orthogonal columns (without setting `raw = TRUE`) is `r f3(orth_cors)`.
+
+:::
+
+:::{.fragment}
+
+**Both give *exactly the same fitted values and predictions*.** They describe the same curve with different coefficients. We'll use `raw = TRUE` because the coefficients are tied to the plain powers $x$ and $x^2$, which keeps interpretations straightforward -- a topic we'll explore in depth next time.
+
+:::
+
+</div>
+
+## A Rule About Lower-Order Terms
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+**If a higher-order term is kept in the model, all of its lower-order components stay -- whether or not they're individually significant.**
+
+:::
+
+:::{.fragment}
+
+For example, if `lstat`$^2$ is in the model, so is `lstat`. If `lstat`$^3$ is in the model, so are `lstat`$^2$ and `lstat`.
+
+:::
+
+:::{.fragment}
+
+**Why?** The linear term controls *where* the curve sits and tilts, while the squared term controls how it bends. Dropping $\beta_1\cdot x$ while keeping $\beta_2\cdot x^2$ forces the bottom (or top) of the parabola to sit at exactly $x = 0$ -- an arbitrary constraint that we have no reason to believe. Also, the significance of $\beta_1$ changes if we re-center $x$, so it shouldn't be what determines whether the term stays.
+
+:::
+
+:::{.fragment}
+
+So we assess a polynomial term by testing its *highest-order* term first. If that term earns its place, everything below it stays.
+
+:::
+
+</div>
+
+## Fit the Model
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We'll include `age` and `chas` as main effects, and allow for a curved association with `lstat`:
+
+$$\mathbb{E}\left[\text{medv}\right] = \beta_0 + \beta_1\cdot\left(\text{lstat}\right) + \beta_2\cdot\left(\text{lstat}^2\right) + \beta_3\cdot\left(\text{age}\right) + \beta_4\cdot\left(\text{chas}\right)$$
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+quad_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(quad_rec)
+
+quad_fit <- quad_wf |>
+  fit(boston)
+```
+
+:::
+
+:::{.fragment}
+
+**Global Model Utility:**
+
+```{r}
+#| echo: true
+#| eval: false
+
+quad_fit |>
+  glance()
+```
+
+```{r}
+#| echo: false
+#| eval: true
+
+quad_fit |>
+  glance() |>
+  select(r.squared, adj.r.squared, sigma, statistic, p.value, df, nobs) |>
+  mutate(p.value = fmt_p(p.value)) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+</div>
+
+## Term-Based Assessments
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+quad_fit |>
+  tidy()
+```
+
+```{r}
+#| echo: false
+#| eval: true
+
+quad_tidy <- quad_fit |>
+  tidy()
+
+quad_tidy |>
+  mutate(p.value = fmt_p(p.value)) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+The `lstat_poly_2` row is the *highest-order term*, so it's the one we examine first. Its p-value is `r fmt_p(cf(quad_tidy, "lstat_poly_2", "p.value"))` -- strong evidence that the association between `lstat` and `medv` is *not* a straight line, even after accounting for `age` and `chas`.
+
+:::
+
+:::{.fragment}
+
+We won't interpret the coefficient values today. For now, notice that the term-based test is the same machinery we've used all semester.
+
+:::
+
+</div>
+
+## Is Curvature Worth It? A Nested Model Test
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+The model *without* the squared term is nested within the model *with* it, so we can use the nested model test we saw earlier in the semester:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+linear_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(medv ~ lstat + age + chas, data = boston)) |>
+  fit(boston)
+
+anova(extract_fit_engine(linear_fit), extract_fit_engine(quad_fit)) |>
+  tidy() |>
+  mutate(p.value = fmt_p(p.value)) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+bind_rows(
+  glance(linear_fit) |> mutate(Model = "Without lstat^2"),
+  glance(quad_fit) |> mutate(Model = "With lstat^2")
+) |>
+  select(Model, r.squared, adj.r.squared, sigma) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+Adding the squared term improves adjusted $R^2$ and reduces the residual standard error $\hat{\sigma}$ noticeably. Since our nested test compares just one extra term, it is equivalent to the simple t-test conducted on the squared term.
+
+:::
+
+</div>
+
+## What About `age`?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We spotted curvature in `lstat` while exploring, so we treat its p-value as optimistic. We do have a substantive reason to expect it though (diminishing effects), and we'll confirm the shape in the model we carry forward.
+
+:::
+
+:::{.fragment}
+
+Should we allow `age` to curve, too? We can add a squared term for *both* and let the tests decide:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+both_rec <- recipe(medv ~ lstat + age + chas, data = boston) |>
+  step_poly(lstat, age, degree = 2, options = list(raw = TRUE))
+
+both_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(both_rec) |>
+  fit(boston)
+```
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+both_tidy <- both_fit |>
+  tidy()
+
+both_tidy |>
+  mutate(p.value = fmt_p(p.value)) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+The p-value for `age_poly_2` is `r fmt_p(cf(both_tidy, "age_poly_2", "p.value"))`. The data give us no good reason to curve `age`, so we drop its squared term and return to the previous model. Note that `lstat_poly_2` remains clearly significant throughout.
+
+:::
+
+</div>
+
+## More Bends, More Fit -- At What Cost?
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+$R^2$ can *never* go down when we add a term, so it will happily reward us for adding every power we can think of. Adjusted $R^2$ penalizes the extra terms:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+map(1:6, \(d) {
+  m <- lm(medv ~ poly(lstat, d), data = boston)
+  tibble(Degree = d,
+         `Model Terms` = d + 1,
+         `R-Squared` = summary(m)$r.squared,
+         `Adjusted R-Squared` = summary(m)$adj.r.squared,
+         `Residual Std. Error` = summary(m)$sigma)
+}) |>
+  bind_rows() |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+The jump from degree 1 to 2 is large. After that, the gains shrink quickly. Each added degree buys a little more flexibility, and the model fits the quirks of *this* sample increasingly well.
+
+:::
+
+:::{.fragment}
+
+**In practice:** degree 2 is the usual choice and degree 3 is occasionally justified. Degrees beyond that are rare in the statistical learning setting -- they're hard to justify by theory and nearly impossible to explain to a non-statistician.
+
+:::
+
+</div>
+
+## Seeing the Fitted Curve
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+To see what our model describes, we'll predict across the range of `lstat`, holding `age` at its average and looking at neighborhoods away from the river:
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+#| fig-align: center
+#| fig.height: 3.8
+#| fig.width: 8
+
+curve_data <- tibble(
+  lstat = seq(min(boston$lstat), max(boston$lstat), 
+              length.out = 250),
+  age = mean(boston$age),
+  chas = 0
+)
+
+curve_data <- quad_fit |>
+  augment(curve_data)
+
+ggplot() +
+  geom_point(data = boston, aes(x = lstat, y = medv), 
+             alpha = 0.4) +
+  geom_line(data = curve_data, aes(x = lstat, 
+                                   y = .pred),
+            color = "blue", linewidth = 1.5) +
+  labs(x = "% Lower Socioeconomic Status",
+       y = "Median Home Value ($1000s)")
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+
+curve_data <- tibble(
+  lstat = seq(min(boston$lstat), max(boston$lstat), length.out = 250),
+  age = mean(boston$age),
+  chas = 0
+)
+
+curve_data <- quad_fit |>
+  augment(curve_data)
+
+ggplot() +
+  geom_point(data = boston, aes(x = lstat, y = medv), alpha = 0.4) +
+  geom_line(data = curve_data, aes(x = lstat, y = .pred),
+            color = "blue", linewidth = 1.5) +
+  labs(x = "% Lower Socioeconomic Status",
+       y = "Median Home Value ($1000s)")
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+A curved model, with the bend in the right place. Notice how the curve flattens at the right and appears to *turn upward* -- we'll come back to that in a moment.
+
+:::
+
+</div>
+
+## A Caution: Polynomials Curve Where They Please
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+A quadratic is a parabola, and a parabola *always* turns around eventually. The turning point of our fitted curve (for `lstat`) is at
+
+$$\text{lstat} = \frac{-\hat{\beta}_1}{2\hat{\beta}_2} \approx `r f1(-cf(quad_tidy, "lstat_poly_1") / (2 * cf(quad_tidy, "lstat_poly_2")))`$$
+
+:::
+
+:::{.fragment}
+
+That is *inside* the range of our data (the largest `lstat` is `r f1(max(boston$lstat))`), but there are only a few neighborhoods out there. The upturn at the far right is the polynomial's *shape*, not necessarily something the data are telling us about the real world.
+
+:::
+
+:::{.fragment}
+
+**Practical advice:**
+
++ Don't trust the curve beyond the range of the data -- or in sparse corners of it
++ Plot the fitted curve over the data, always
++ A polynomial is a *local approximation*, not a law of nature
+
+:::
+
+</div>
+
+## What Should We Do in the Statistical Learning Setting?
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+**Hypothesize first.** Use subject-matter knowledge and exploratory plots (scatterplots, residual plots) to identify predictors that might have curved associations.
+
+  + Remember not to alter your hypotheses after exploring your data -- finding evidence of an association in your data and then testing that association is an example of data *snooping* or *p-hacking*.
+
+:::
+
+:::{.fragment}
+
+**Add the term, then test it.** Include a squared term with `step_poly()` and examine the p-value of the *highest-order* term. Use a nested model test when you're comparing larger sets of terms.
+
+:::
+
+:::{.fragment}
+
+**Keep lower-order terms.** If `x`$^2$ stays, `x` stays.
+
+:::
+
+:::{.fragment}
+
+**Prefer the simplest degree that fits.** Usually that's degree 2. Check adjusted $R^2$, but keep in mind that interpretability is a goal in this setting.
+
+:::
+
+:::{.fragment}
+
+**Plot the fitted curve.** Make sure the shape makes sense and that you're not relying on a sparse corner of the data.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, return to the Boston housing data:
+
+:::
+
+1. Fit a cubic model for `lstat` (with `age` and `chas`). Does the cubic term earn its place? Compare to the quadratic with adjusted $R^2$.
+2. Choose another numerical predictor (`rm`, `dis`, or `crim` might be interesting). Plot it against `medv`. Do you see curvature? Fit a quadratic model and examine the p-value of its squared term.
+3. Return to the penguins. Does a squared term for `bill_depth_mm` improve a model for `body_mass_g`? What happens if you also include `species`? Is the curvature real, or a result of something else?
+4. Fit `lstat` with `step_poly()` using `raw = FALSE`. Compare its fitted values to the `raw = TRUE` model. What changes? What doesn't?
+
+</div>
+
+## Machine Learning Reminders
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+We've defined the machine learning setting to be one where we come to our modeling scenarios from an exploratory standpoint and where our primary goal is *prediction*.
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're using data collected on emergency medical response times, and our objective is to predict how long an EMS team will take to arrive on the scene of an emergency, from the instant a 911 call is placed.
+
+:::
+
+:::{.fragment}
+
+**Today's Focus:** Does `traffic_index` -- a $0$ to $1$ measure of how congested the roads are -- have a curved relationship with response time? And if so, does allowing for that curvature improve our predictions?
+
+:::
+
+:::{.fragment}
+
+We'll split the data in *exactly* the same way as always:
+
+```{r}
+#| echo: true
+#| eval: false
+
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+```
+
+:::
+
+:::{.fragment}
+
+The `test` set stays locked away, and we explore using only the `train`ing data.
+
+:::
+
+</div>
+
+## Does Traffic Have a Curved Relationship?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+With so many calls, a scatterplot is an unreadable blob. Instead, we'll divide `traffic_index` into $25$ bins of equal size and look at the average response time in each:
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+#| fig-align: center
+#| fig.height: 3.8
+#| fig.width: 8
+
+traffic_bins <- train |>
+  drop_na(traffic_index) |>
+  mutate(bin = ntile(traffic_index, 25)) |>
+  group_by(bin) |>
+  summarize(traffic_index = mean(traffic_index),
+            response_time_min = mean(response_time_min))
+
+traffic_bins |>
+  ggplot(aes(x = traffic_index, y = response_time_min)) +
+  geom_point(size = 3) +
+  geom_smooth(method = "lm", se = FALSE, color = "red") +
+  labs(x = "Traffic Index (Bin Average)",
+       y = "Average Response Time (min)")
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.8
+#| fig.width: 8
+
+traffic_bins <- train |>
+  drop_na(traffic_index) |>
+  mutate(bin = ntile(traffic_index, 25)) |>
+  group_by(bin) |>
+  summarize(traffic_index = mean(traffic_index),
+            response_time_min = mean(response_time_min))
+
+traffic_bins |>
+  ggplot(aes(x = traffic_index, y = response_time_min)) +
+  geom_point(size = 3) +
+  geom_smooth(method = "lm", se = FALSE, color = "red") +
+  labs(x = "Traffic Index (Bin Average)",
+       y = "Average Response Time (min)")
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+Response times are *longest* when traffic is very light, *shortest* in the middle, and creep back up when traffic is heavy. A line can't do that. This is the "too little and too much are both bad" scenario -- a *U-shape*.
+
+:::
+
+</div>
+
+## Allowing for Curvature in a Recipe
+
+<div style="font-size:14pt">
+
+:::{.fragment}
+
+We'll write a small function that builds our best categorical-predictor recipe, plus a polynomial of `traffic_index` of any degree. Since `traffic_index` has missing values, we impute them with the median *first* -- `step_poly()` can't work with `NA`s.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+make_rec <- function(degree){
+  rec <- recipe(
+    response_time_min ~ distance_mi + priority + station_units +
+      active_incidents + short_crew + road_type + precip_type +
+      call_type + zone + staffing_model + day_of_week + hour + traffic_index,
+    data = train) |>
+    step_impute_median(traffic_index) |>
+    step_num2factor(hour, transform = \(x) x + 1,
+                    levels = as.character(0:23)) |>
+    step_unknown(road_type, precip_type) |>
+    step_novel(all_nominal_predictors()) |>
+    step_other(all_nominal_predictors(), threshold = 0.01)
+
+  if(degree > 1){
+    rec <- rec |>
+      step_poly(traffic_index, degree = degree, options = list(raw = TRUE))
+  }
+
+  rec |>
+    step_dummy(all_nominal_predictors()) |>
+    step_zv(all_predictors())
+}
+```
+
+:::
+
+:::{.fragment}
+
+With `degree = 1`, `traffic_index` enters as a straight line. With `degree = 2`, we add `traffic_index`$^2$, and so on.
+
+:::
+
+</div>
+
+## Comparing Degrees on the Validation Data
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We fit a model for each degree from 1 to 4, and score each on both the `train`ing and `validation` data:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+degree_fits <- 1:4 |>
+  set_names() |>
+  map(\(d) workflow() |>
+        add_model(lr_spec) |>
+        add_recipe(make_rec(d)) |>
+        fit(train))
+
+rmse_on <- function(fit, data){
+  preds <- fit |> augment(data)
+  rmse_vec(preds$response_time_min, preds$.pred)
+}
+
+degree_perf <- tibble(
+  Degree = 1:4,
+  `Train RMSE` = map_dbl(degree_fits, \(f) rmse_on(f, train)),
+  `Validation RMSE` = map_dbl(degree_fits, \(f) rmse_on(f, validation))
+)
+```
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+degree_perf |>
+  kable(digits = 4) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+Allowing for curvature improves our validation RMSE -- most of the improvement arrives with the *squared* term. The cubic and quartic terms barely change anything. In this setting, the simplest model that captures the curve (degree 2) is the one to carry forward.
+
+:::
+
+</div>
+
+## Where Does the Straight Line Go Wrong?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+To see *where* the curved term helps, we compare average actual and predicted response times across bins of `traffic_index` in the `validation` data:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 4.2
+#| fig.width: 9
+
+tibble(traffic_index = validation$traffic_index,
+       Actual = validation$response_time_min,
+       `Degree 1 (Line)` = predict(degree_fits[["1"]], validation)$.pred,
+       `Degree 2 (Curve)` = predict(degree_fits[["2"]], validation)$.pred) |>
+  drop_na(traffic_index) |>
+  mutate(bin = ntile(traffic_index, 20)) |>
+  group_by(bin) |>
+  summarize(across(everything(), mean)) |>
+  pivot_longer(c(Actual, `Degree 1 (Line)`, `Degree 2 (Curve)`),
+               names_to = "Source", values_to = "Response") |>
+  ggplot(aes(x = traffic_index, y = Response, color = Source, shape = Source)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2.5) +
+  labs(x = "Traffic Index (Bin Average)",
+       y = "Average Response Time (min)")
+```
+
+:::
+
+:::{.fragment}
+
+The straight line *under*-predicts both when traffic is very light and when it is heavy, while it slightly *over*-predicts at moderate traffic levels. The quadratic follows the actual averages much more closely. These aren't enormous differences -- the other predictors in our model do a lot of the work -- but they are systematic.
+
+:::
+
+</div>
+
+## Cautions in the Machine Learning Setting
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**The order of steps matters.** Imputation must come *before* `step_poly()`. A missing value can't be squared, and we want the squared column to reflect the filled-in value, too.
+
+:::
+
+:::{.fragment}
+
+**Validate your degree.** In-sample fit improves with every added degree. Our *validation* data tell us whether the added flexibility helps on calls the model hasn't seen. Choose the degree that does the job, and stop.
+
+:::
+
+:::{.fragment}
+
+**More flexible isn't free.** Higher-degree terms are highly correlated with one another (when `raw = TRUE`), extrapolate poorly, and make a model harder to explain. With $200{,}000$ calls we have plenty of data to fit a justified curve, but a smaller data set would result in lower reliability because each individual observation has greater power over the model.
+
+:::
+
+:::{.fragment}
+
+**Polynomials aren't the only tool.** Splines, binned versions of a variable, and tree-based models (which we may discuss later in our course) also capture curvature -- often more gracefully. A squared term is a good first step, since it's simple and we know how to interpret it.
+
+:::
+
+:::{.fragment}
+
+**Look before you add.** We found the curvature by *plotting* first. Adding squared terms for every numerical predictor, hoping that something sticks, is how models become complicated for no reason.
+
+  + We don't have the same worry about *snooping* here that we do in the statistical learning setting -- the hold-out data (`validation` and ultimately `test`) will determine whether evidence we've found is likely signal or just noise.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, return to the EMS models:
+
+:::
+
+1. Why might response times be *longer* when traffic is very light? Think about when and where calls with a very low `traffic_index` happen. Check your hypothesis with `group_by()` and `summarize()` on `zone` or `hour`.
+2. Use the binning approach to look for curvature in `distance_mi`, `units_available`, and `station_units`. Which look curved, and which look straight?
+3. Add a squared term for a second predictor to `make_rec()`. Does it improve the validation RMSE?
+4. Extend the comparison above to degrees $5$ through $8$. What happens to the validation RMSE? What happens to the *size* of the improvements?
+5. What would happen if we used `raw = FALSE`? Check that the validation RMSE is the same, and explain why.
+
+</div>
+
+## Summary
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+A straight line says that the change in the response associated with a unit increase in a predictor is the same everywhere. **Higher-order terms** let a model *bend*. We include them by adding powers of a predictor -- $x^2$, $x^3$, and so on -- and the model remains *linear* in its coefficients, so all of our regression machinery still applies. We include them in a *recipe* with `step_poly()`.
+
+:::
+
+:::{.fragment}
+
+**In the *statistical learning* setting**, we hypothesize curvature from subject-matter knowledge and from residual plots, add a squared term, and test the highest-order term. Lower-order terms stay whenever a higher-order term does. We prefer the simplest degree that fits (usually $2$), and we always plot the fitted curve -- polynomials can curve where the data don't support it.
+
+:::
+
+:::{.fragment}
+
+**In the *machine learning* setting**, we found a U-shaped relationship between `traffic_index` and response time by binning and plotting. A squared term improved validation RMSE, while higher degrees added almost nothing. Imputation comes before `step_poly()`, and the validation data decide the degree.
+
+:::
+
+:::{.fragment}
+
+**The common thread:** Curvature is a modeling decision. We should *have a reason* for it, *check* that the data support it, and *keep it as simple as it can be*.
+
+:::
+
+</div>
+
+## Next Time...
+
+<center>
+
+<font size="120pt"><br/> Interpreting Models With Higher-Order Terms
+</font>
+
+</center>

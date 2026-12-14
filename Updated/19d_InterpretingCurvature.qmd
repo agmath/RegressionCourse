@@ -1,0 +1,1219 @@
+---
+title: "Interpreting Models with Higher-Order Terms"
+author: Dr. Gilbert
+format:
+  revealjs:
+    smaller: true
+date: today
+date-format: long
+theme: serif
+incremental: true
+---
+
+```{r global-options, include=FALSE}
+library(tidyverse)
+library(tidymodels)
+library(patchwork)
+library(kableExtra)
+library(marginaleffects)
+tidymodels_prefer()
+
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+
+boston <- read_csv("https://raw.githubusercontent.com/selva86/datasets/master/BostonHousing.csv")
+
+ems <- read_csv("https://raw.githubusercontent.com/agmath/RegressionCourse/refs/heads/main/Updated/ems_response_times.csv")
+
+options(kable_styling_bootstrap_options = c("hover", "striped"))
+options(knitr.kable.NA = "--")
+options(scipen = 999)
+
+# Helpers for formatting model output compactly on slides
+fmt_p <- function(p){
+  ifelse(is.na(p), "--", ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p)))
+}
+
+show_tidy <- function(fit, size = 15, conf.int = TRUE){
+  fit |>
+    tidy(conf.int = conf.int) |>
+    mutate(p.value = fmt_p(p.value)) |>
+    kable(digits = 3) |>
+    kable_styling(font_size = size)
+}
+
+# Helpers for pulling numbers out of tidy() output for inline text
+f1 <- function(x) sprintf("%.1f", x)
+f2 <- function(x) sprintf("%.2f", x)
+f3 <- function(x) sprintf("%.3f", x)
+cf <- function(td, nm, what = "estimate") td[[what]][td$term == nm]
+
+#Set ggplot base theme
+theme_set(theme_bw(base_size = 14))
+```
+
+```{css}
+code.sourceCode {
+  font-size: 1.3em;
+  /* or try font-size: xx-large; */
+}
+
+a {
+  color: purple;
+}
+
+a:link {
+  color: purple;
+}
+
+a:visited {
+  color: purple;
+}
+```
+
+## The Highlights
+
+<div style="font-size:18pt">
+
++ How do we interpret models that include curved terms -- and how do we *use* them?
+
+::::{.columns}
+
+:::{.column width="50%"}
+
++ The Statistical Learning Setting
+
+  + What do the coefficients on $x$ and $x^2$ actually tell us?
+  + How does the *slope* change from one place to another?
+  + How can `{marginaleffects}` help us compute and visualize slopes?
+  + What does a change of several units look like at different starting points?
+  + Where does the curve turn -- and should we believe it there?
+
+:::
+
+:::{.column width="50%"}
+
++ The Machine Learning Setting
+
+  + Can the curve in the raw data disagree with the curve in the model?
+  + Do our prediction intervals deliver at *every* traffic level?
+
+:::
+
+::::
+
+</div>
+
+## Statistical Learning Reminders
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+We've defined the statistical learning setting to be one where we come to our modeling scenarios with a pre-determined model form and our primary goal is *inference* (interpretation).
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're back with the Boston housing data -- neighborhoods in 1970s Boston and the median home value in each.
+
+:::
+
+:::{.fragment}
+
+```{r}
+boston |>
+  select(medv, lstat, age, chas) |>
+  head() |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+**Objective:** Today we'll interpret the model we built last time -- median home value explained by the percentage of residents of lower socioeconomic status (`lstat`, with a *curved* term), the percentage of older homes (`age`), and Charles River location (`chas`) -- and use it to make predictions. We aren't proposing any new hypotheses today; the model form is the one from last time.
+
+:::
+
+</div>
+
+## Our Model From Last Time
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We hypothesized that the association between `lstat` and `medv` was curved, with `age` and `chas` also associated with `medv`.
+
+$$\mathbb{E}\left[\text{medv}\right] = \beta_0 + \beta_1\cdot\left(\text{lstat}\right) + \beta_2\cdot\left(\text{lstat}^2\right) + \beta_3\cdot\left(\text{age}\right) + \beta_4\cdot\left(\text{chas}\right)$$
+
+:::
+
+::::{.columns}
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+
+quad_rec <- recipe(
+  medv ~ lstat + age + chas,
+  data = boston) |>
+  step_poly(lstat, degree = 2,
+            options = list(raw = TRUE))
+
+quad_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(quad_rec)
+
+quad_fit <- quad_wf |>
+  fit(boston)
+```
+
+```{r}
+#| include: false
+
+quad_tidy <- quad_fit |>
+  tidy(conf.int = TRUE)
+
+b1 <- cf(quad_tidy, "lstat_poly_1")
+b2 <- cf(quad_tidy, "lstat_poly_2")
+```
+
+:::
+
+:::
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(quad_fit, size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+The estimated model is (with `medv` measured in thousands of dollars):
+
+$$\mathbb{E}\left[\text{medv}\right] \approx `r f1(cf(quad_tidy, "(Intercept)"))` `r f2(b1)`\cdot\left(\text{lstat}\right) + `r f3(b2)`\cdot\left(\text{lstat}^2\right) + `r f3(cf(quad_tidy, "age"))`\cdot\left(\text{age}\right) + `r f2(cf(quad_tidy, "chas"))`\cdot\left(\text{chas}\right)$$
+
+:::
+
+</div>
+
+## Interpreting a Coefficient: A Template
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+Our template is still *units*, *direction and size*, *hedges*, *context*, and *uncertainty*. Curved terms change what "the effect of a one-unit increase" means.
+
+:::
+
+:::{.fragment}
+
+**An Explanatory Variable Without Curvature:** We expect a one-[unit] increase in [explanatory variable] to be associated with a [increase/decrease] in average [response] of about [amount] [units], *holding the other explanatory variables fixed*. We are 95% confident that the change is between [lower] and [upper].
+
+:::
+
+:::{.fragment}
+
+**An Explanatory Variable with Curvature:** The change associated with a one-[unit] increase in [explanatory variable] *depends on the current value of the explanatory variable*. At [value], we expect a one-[unit] increase in [explanatory variable] to be associated with a [increase/decrease] in average [response] of about [amount] [units], *holding the other explanatory variables fixed*. We are 95% confident that the change is between [lower] and [upper].
+
+:::
+
+:::{.fragment}
+
+**Notice:** The coefficient on `lstat` is *not* "the effect of `lstat`." Once `lstat`$^2$ is in the model, there is no single effect to report -- every interpretation names *where* on the curve we are standing.
+
+:::
+
+</div>
+
+## Interpreting the Terms That Don't Curve
+
+<div style="font-size:14pt">
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(quad_fit, size = 16)
+```
+
+
+:::{.fragment}
+
+**Intercept:** The expected median home value for a neighborhood with $0$% of residents of lower socioeconomic status, $0$% of homes built before 1940, and located away from the Charles River: about \$`r f1(1000 * cf(quad_tidy, "(Intercept)"))`. No neighborhood in the data has an `lstat` below `r f1(min(boston$lstat))` or an `age` below `r f1(min(boston$age))`. The intercept anchors the model, nothing more.
+
+:::
+
+:::{.fragment}
+
+**Age:** *Holding `lstat` and Charles River location fixed*, we expect a one percentage-point increase in the proportion of homes built before 1940 to be associated with an increase in average median home value of about \$`r f1(1000 * cf(quad_tidy, "age"))`. We are 95% confident that the increase is between \$`r f1(1000 * cf(quad_tidy, "age", "conf.low"))` and \$`r f1(1000 * cf(quad_tidy, "age", "conf.high"))`.
+
+:::
+
+:::{.fragment}
+
+**Charles River:** *Holding `lstat` and `age` fixed*, we expect a neighborhood bordering the Charles River to have an average median home value about \$`r f1(1000 * cf(quad_tidy, "chas"))` *higher* than a neighborhood that doesn't. We are 95% confident that the difference is between \$`r f1(1000 * cf(quad_tidy, "chas", "conf.low"))` and \$`r f1(1000 * cf(quad_tidy, "chas", "conf.high"))`.
+
+:::
+
+:::{.fragment}
+
+These two work exactly as before, since neither `age` nor `chas` is curved. 
+
+:::
+
+:::{.fragment} 
+
+Note also the importance of understanding units -- `medv` is in *thousands* of dollars, so a coefficient of $`r f3(cf(quad_tidy, "age"))`$ attached to `age` is about \$`r round(1000 * cf(quad_tidy, "age"))` per percentage point.
+
+:::
+
+</div>
+
+## What About the Coefficients on `lstat` and `lstat`$^2$?
+
+<div style="font-size:16pt">
+
+```{r}
+#| echo: false
+#| eval: true
+
+show_tidy(quad_fit, size = 16)
+```
+
+:::{.fragment}
+
+**The `lstat` coefficient ($\displaystyle{\hat{\beta}_1 \approx `r f2(b1)` }$)** is the slope of the curve *at $\text{lstat} = 0$* -- a neighborhood where no one is of lower socioeconomic status. Our data don't go anywhere near that low, so this number isn't a statement about any neighborhood we've observed.
+
+:::
+
+:::{.fragment}
+
+**The `lstat`$^2$ coefficient ($\displaystyle{\hat{\beta}_2 \approx `r f3(b2)` }$)** controls the *bend*. Its sign tells us the direction: positive, so the curve opens *upward* (it flattens out as `lstat` increases). Its size tells us how quickly the slope changes -- the slope increases by $\displaystyle{2\hat{\beta}_2 \approx `r f3(2 * b2)` }$ for each additional percentage point of `lstat`.
+
+:::
+
+:::{.fragment}
+
+**Neither coefficient can be interpreted alone.** They work together to describe a *single* curve, so we interpret them together -- through the slope at particular values of `lstat`.
+
+:::
+
+:::{.fragment}
+
+The p-value for the squared term does have a meaning on its own: it tests whether the curve is needed at all ($\beta_2 = 0$ gives us a straight line). We settled that last time.
+
+:::
+
+</div>
+
+## The Slope Depends on Where You Are
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+For a model with $\displaystyle{\beta_1\cdot x + \beta_2\cdot x^2}$, the slope of the curve at the value $x$ is
+
+$$\text{slope at } x \text{ is } \beta_1 + 2\cdot\beta_2\cdot x$$
+
+:::
+
+:::{.fragment}
+
+**For those with Calculus:** this is the partial derivative of the model with respect to $x$ -- the way to measure the effect of a change in any numerical variable on the response.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+tibble(lstat = c(5, 10, 20, 30)) |>
+  mutate(`Slope (in $1000s per point)` = b1 + 2 * b2 * lstat,
+         `Slope (in $ per point)` = 1000 * `Slope (in $1000s per point)`) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+In neighborhoods with *few* residents of lower socioeconomic status, median home values fall *steeply* as `lstat` rises. In neighborhoods where the percentage is already high, the slope is much shallower -- and eventually flips sign.
+
+:::
+
+</div>
+
+## Making Slopes Easy With `{marginaleffects}`
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+The `{marginaleffects}` package computes slopes (and their uncertainty) for us. 
+
+:::
+
+:::{.fragment}
+
+Unfortunately, there is an issue with `{marginaleffects}` and curvi-linear models built with the `{tidymodels}` framework.
+
+:::
+
+:::{.fragment}
+
+`{marginaleffects}` needs a model whose formula it can read, so we refit the *same* model with `lm()` directly -- `step_poly()` splits `lstat` into two separate columns, and the package can't know they're related.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+me_fit <- lm(medv ~ lstat + I(lstat^2) + age + chas, data = boston)
+```
+
+:::
+
+:::{.fragment}
+
+It's the same model -- the fitted coefficients and predictions are identical. Fitting with `lm()` directly is less typing, but also less intuitive/readable (and the syntax doesn't extend to other model classes).
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+slopes(me_fit, variables = "lstat",
+       newdata = datagrid(model = me_fit, 
+                          lstat = c(5, 10, 20, 30), 
+                          chas = 0)) |>
+  as.data.frame() |>
+  select(lstat, estimate, conf.low, conf.high) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+my_slopes <- slopes(me_fit, variables = "lstat",
+       newdata = datagrid(model = me_fit, lstat = c(5, 10, 20, 30), chas = 0)) |>
+  as.data.frame() |>
+  select(lstat, estimate, conf.low, conf.high) 
+
+my_slopes |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+These estimates match our hand calculations -- and we get *confidence intervals* for free. Each interval is an interpretation: "at `lstat` of $10$, we are 95% confident that a one-point increase is associated with a change in average median home value between \$`r 1000*(my_slopes |> slice(2) |> pull(conf.low) |> round(2))` and \$`r 1000*(my_slopes |> slice(2) |> pull(conf.high) |> round(2))`."
+
+:::
+
+</div>
+
+## The Slope as a Curve of Its Own
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We can plot the slope for *every* value of `lstat`, with its uncertainty:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.8
+#| fig.width: 8
+
+plot_slopes(me_fit, variables = "lstat", condition = "lstat") +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(x = "% Lower Socioeconomic Status",
+       y = "Slope (in $1000s per point of lstat)")
+```
+
+:::
+
+:::{.fragment}
+
+The slope is a straight, increasing line -- the association between `lstat` and `medv` starts out steeply negative, and flattens (slope crosses zero) near the turning point of the parabola. The confidence band is narrowest near the center of the data and widens toward the extremes, where we have less data.
+
+:::
+
+</div>
+
+## One Slope Was Never Enough
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+linear_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(medv ~ lstat + age + chas, data = boston)) |>
+  fit(boston)
+
+lin_tidy <- linear_fit |>
+  tidy(conf.int = TRUE)
+
+lin_slope <- cf(lin_tidy, "lstat")
+```
+
+:::{.fragment}
+
+Before we added the squared term, our model reported a *single* slope for `lstat`: about $`r f3(lin_slope)`$ (that is, \$`r round(abs(1000 * lin_slope))` less for each additional percentage point). Compare that to the curved model, which reports slopes ranging from about $`r f2(b1 + 2 * b2 * min(boston$lstat))`$ at the low end of the data to $+`r f2(b1 + 2 * b2 * max(boston$lstat))`$ at the high end.
+
+:::
+
+:::{.fragment}
+
+Our original straight line model's slope was only *correct* near `lstat` $\approx `r f1((lin_slope - b1) / (2 * b2))`$ -- everywhere else, it's *wrong*, in one direction or the other. It was a compromise between a steep slope for low values of `lstat` and a shallow one for high values.
+
+:::
+
+:::{.fragment}
+
+The `lstat` coefficient changed from about $`r f2(lin_slope)`$ to $`r f2(b1)`$ when we added the squared term. Nothing is wrong -- the coefficient now has a *different meaning*. In the straight-line model it was "the slope"; in the curved model it's "the slope at $\text{lstat} = 0$." This is the same lesson as before: a coefficient answers a question defined by the *other terms in the model*.
+
+:::
+
+</div>
+
+## Different Reference Points, Different Changes
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Because the slope changes, so does the expected effect of a change in `lstat` on `medv`. Let's predict across `lstat`, holding `age` at its mean and looking at neighborhoods off the river:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+cf_lstat <- tibble(
+  lstat = seq(5, 35, by = 5),
+  age = mean(boston$age),
+  chas = 0
+)
+
+cf_lstat |>
+  bind_cols(quad_fit |> predict(cf_lstat)) |>
+  mutate(`Change From Previous` = .pred - dplyr::lag(.pred),
+         `Straight-Line Change` = if_else(is.na(`Change From Previous`), NA_real_, 5 * lin_slope)) |>
+  select(lstat, .pred, `Change From Previous`, `Straight-Line Change`) |>
+  rename(`% Lower SES` = lstat, `Predicted medv ($1000s)` = .pred) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+A 5-point increase from $5$% to $10$% is associated with a drop of about \$`r round(1000 * abs(predict(quad_fit, tibble(lstat = 10, age = mean(boston$age), chas = 0))$.pred - predict(quad_fit, tibble(lstat = 5, age = mean(boston$age), chas = 0))$.pred))` in median home value. The same 5-point increase from $20$% to $25$% is associated with a drop of less than a quarter of that, from $25$% to $30$% the model predicts essentially *no change*, and from $30$% to $35$% it predicts an *increase*. The straight line would suggest the same expected change regardless of `lstat` value.
+
+:::
+
+:::{.fragment}
+
+Because the model is *additive*, these changes are the same for every `age` and every `chas` value -- we only need to hold them fixed, the particular choice of the fixed value doesn't matter.
+
+:::
+
+</div>
+
+## Does `lstat` Matter At All? Test the Terms Together
+
+<div style="font-size:13pt">
+
+:::{.fragment}
+
+While we already know that `lstat` matters and the curvature in the association between socioeconomic status and median home values is significant, it's worth just mentioning another type of test that can be done.
+
+:::
+
+:::{.fragment}
+
+Perhaps we are in a scenario where we wonder whether a variable matters *at all*. In such a case, we can use a *nested model test* to compare the model including that variable to the corresponding model without that variable.
+
+:::
+
+:::{.fragment}
+
+Two terms now represent `lstat`, and their individual p-values answer narrow questions. The p-value on the squared term asks whether the curve is needed. To ask whether `lstat` is associated with `medv` *at all*, we test both terms together with a nested model test:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+no_lstat_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(medv ~ age + chas, data = boston)) |>
+  fit(boston)
+
+anova(extract_fit_engine(no_lstat_fit), extract_fit_engine(quad_fit)) |>
+  tidy() |>
+  mutate(p.value = fmt_p(p.value)) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+The test has *two* extra terms (see `df`), so it isn't equivalent to either individual t-test. Its p-value is `r fmt_p(anova(extract_fit_engine(no_lstat_fit), extract_fit_engine(quad_fit))$"Pr(>F)"[2])`: overwhelming evidence that `lstat` is associated with median home value, even after accounting for `age` and `chas`.
+
+:::
+
+:::{.fragment}
+
+Two different questions, means two different tests: "is there an association at all?" (all terms involving the explanatory variable) and "is that association curved?" (the squared term alone).
+
+:::
+
+</div>
+
+## What Our Models Look Like
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Moving into more complicated models makes visualization difficult -- we can visualize "cross-sections" of our models though, by fixing values of all but one of our explanatory variables (or examining just a few combinations of them).
+
+:::
+
+:::{.fragment}
+
+Our model has a curved term for `lstat` and straight terms for `age` and `chas`. Let's see what it looks like at a few combinations of `age` and `chas` values:
+
+:::
+
+::::{.columns}
+
+:::{.column width="70%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 4.2
+#| fig.width: 9
+
+curve_grid <- crossing(lstat = seq(min(boston$lstat), max(boston$lstat), length.out = 250),
+                       age = c(25, 75),
+                       chas = c(0, 1))
+
+curve_grid |>
+  bind_cols(quad_fit |> predict(curve_grid)) |>
+  ggplot(aes(x = lstat, y = .pred, color = as.factor(age), linetype = as.factor(chas))) +
+  geom_line(linewidth = 1.2) +
+  labs(x = "% Lower Socioeconomic Status",
+       y = "Predicted Median Home Value ($1000s)",
+       color = "% Built Before 1940",
+       linetype = "On Charles River")
+```
+
+:::
+
+:::
+
+:::{.column width="30%"}
+
+:::{.fragment}
+
+All four curves have the *same shape*. `age` and `chas` only slide the curve up or down. For any `age` and `chas`, the slope at a given `lstat` is the same -- which is why the slope table earlier needed only `lstat`.
+
+:::
+
+:::{.fragment}
+
+If the *shape* of the curve should depend on `chas` or `age`, that's an *interaction* -- next time.
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## The Turning Point and Extrapolation
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+vertex <- -b1 / (2 * b2)
+```
+
+:::{.fragment}
+
+The parabola reaches its lowest point at $\displaystyle{\text{lstat} = \frac{-\hat{\beta}_1}{2\hat{\beta}_2} \approx `r f1(vertex)` }$. To the right of that, the fitted curve *rises*.
+
+:::
+
+::::{.columns}
+
+:::{.column width="70%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.4
+#| fig.width: 8
+
+boston |>
+  ggplot(aes(x = lstat)) +
+  geom_histogram(bins = 30, fill = "grey70", color = "white") +
+  geom_vline(xintercept = vertex, color = "red", linewidth = 1.2, linetype = "dashed") +
+  labs(x = "% Lower Socioeconomic Status", y = "Neighborhoods")
+```
+
+:::
+
+:::
+
+:::{.column width="30%"}
+
+:::{.fragment}
+
+Only `r sum(boston$lstat > vertex)` of our `r nrow(boston)` neighborhoods are beyond the turning point, and only `r sum(boston$lstat > 35)` have an `lstat` above $35$. The positive slope out there is the parabola's *shape*; it's not evidence that median home values rise in the neighborhoods where the percentage of residents of lower socioeconomic status is the highest.
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**Don't interpret the curve in a sparse corner of the data.** A good interpretation of this model describes the steady, flattening decline across most of the data, and stops there.
+
+:::
+
+</div>
+
+## Predictions for New Neighborhoods
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+To make predictions, our new data need every *original* predictor: `lstat` (not `lstat`$^2$), `age`, and `chas`. The recipe creates the squared column.
+
+:::
+
+::::{.columns}
+
+:::{.column width="43%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+new_nbrhoods <- tibble(
+  lstat = c(5, 15, 35),
+  age = c(30, 70, 95),
+  chas = c(0, 1, 0)
+)
+
+new_nbrhoods |>
+  bind_cols(
+    quad_fit |> predict(new_nbrhoods),
+    quad_fit |> predict(new_nbrhoods, 
+                        type = "conf_int") |>
+      rename(.conf_lower = .pred_lower, 
+             .conf_upper = .pred_upper),
+    quad_fit |> predict(new_nbrhoods, 
+                        type = "pred_int")
+  ) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+:::{.column width="57%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+new_nbrhoods <- tibble(
+  lstat = c(5, 15, 35),
+  age = c(30, 70, 95),
+  chas = c(0, 1, 0)
+)
+
+new_nbrhoods |>
+  bind_cols(
+    quad_fit |> predict(new_nbrhoods),
+    quad_fit |> predict(new_nbrhoods, type = "conf_int") |>
+      rename(.conf_lower = .pred_lower, 
+             .conf_upper = .pred_upper),
+    quad_fit |> predict(new_nbrhoods, type = "pred_int")
+  ) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+The confidence interval is for the *average* median home value in neighborhoods like this one, and the prediction interval is for a *single* new neighborhood. Notice how much wider the intervals are for the third neighborhood -- it sits at an extreme `lstat` where there's little data, and the model knows that (to a point).
+
+:::
+
+</div>
+
+## Cautions When Using Models With Curved Terms
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**Curved coefficients come in sets.** The coefficient on $x$ is the slope at $x = 0$, and the coefficient on $x^2$ is about the bend. Interpret the *curve* -- through slopes at particular values, or through predictions -- never one coefficient alone.
+
+  + For a model including $\displaystyle{\beta_1 x + \beta_2 x^2}$ and no other terms involving the explanatory variable $x$, the expected change in the response given a unit increase in $x$ is given by $\displaystyle{\beta_1 + 2\cdot\beta_2 x}$.
+
+:::
+
+:::{.fragment}
+
+**Say where.** Every statement about a curved predictor's association with the response needs a location: "*at* $\text{lstat} = 10$..." or "*when* traffic is heavy...".
+
+:::
+
+:::{.fragment}
+
+**Curves are conditional.** A curve in a model holds the *other* predictors fixed, so it can look different from the pattern in the raw data. We'll see an example in the EMS data shortly.
+
+:::
+
+:::{.fragment}
+
+**Don't trust the curve where there's no data.** A polynomial *must* turn somewhere. Look at where the turning point sits relative to the data before saying anything about it.
+
+:::
+
+:::{.fragment}
+
+**Report the uncertainty.** Slopes and predictions come with intervals, and the intervals widen where the data are sparse. An interpretation near the edge of the data should be accompanied by its interval. In fact, including the interval is never a bad idea.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, return to the Boston housing data:
+
+:::
+
+1. Use the template to interpret the `lstat` association at $\text{lstat} = 8$ and at $\text{lstat} = 25$, with `{marginaleffects}` confidence intervals. How do your interpretations differ?
+2. Predict the median home value for a neighborhood with $\text{lstat} = 12$, `age` $=50$, on the river, with a prediction interval. Then move it off the river. How does the difference compare to the `chas` coefficient?
+3. Compute the change in predicted median home value for a 5-point increase in `lstat` starting from $\text{lstat} = 15$. Do it with predictions, and again with `comparisons()` from `{marginaleffects}`. Do they agree?
+4. Refit the model with a *cubic* term for `lstat`. How does the slope curve look now? Is its shape believable at the extremes?
+5. Fit a quadratic model for another predictor (`rm`, `dis`, or `crim`). Where does its slope change sign -- and is that inside the data?
+
+</div>
+
+## Machine Learning Reminders
+
+<div style="font-size:15pt">
+
+:::{.fragment fragment-index=1}
+
+We've defined the machine learning setting to be one where we come to our modeling scenarios from an exploratory standpoint and where our primary goal is *prediction*.
+
+:::
+
+::::{.columns}
+
+:::{.column width="40%"}
+
+:::{.fragment fragment-index=2}
+
+**The Data:** We're using data collected on emergency medical response times, and our objective is to predict how long an EMS team will take to arrive on the scene of an emergency, from the instant a 911 call is placed.
+
+:::
+
+:::{.fragment fragment-index=3}
+
+**Today's Focus:** We won't build any new models. We'll take the model from last time -- our categorical predictors, `hour` as 24 categories, and a *squared* term for `traffic_index` -- and run two checks on it: does the curve the model learned agree with what we see in the raw data, and do our prediction intervals deliver across the range of the curved predictor?
+
+:::
+
+:::{.fragment fragment-index=5}
+
+```{r}
+#| include: false
+
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+
+curve_rec <- recipe(
+  response_time_min ~ distance_mi + priority + station_units +
+    active_incidents + short_crew + road_type + precip_type +
+    call_type + zone + staffing_model + day_of_week + hour + 
+    traffic_index,
+  data = train) |>
+  step_impute_median(traffic_index) |>
+  step_num2factor(hour, transform = \(x) x + 1,
+                  levels = as.character(0:23)) |>
+  step_unknown(road_type, precip_type) |>
+  step_novel(all_nominal_predictors()) |>
+  step_other(all_nominal_predictors(), threshold = 0.01) |>
+  step_poly(traffic_index, degree = 2, 
+            options = list(raw = TRUE)) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors())
+
+curve_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(curve_rec)
+
+curve_fit <- curve_wf |>
+  fit(train)
+```
+
+```{r}
+#| include: false
+
+val_rmse <- curve_fit |>
+  augment(validation) |>
+  rmse(response_time_min, .pred) |>
+  pull(.estimate)
+```
+
+This model's validation RMSE is about `r f2(val_rmse)` minutes.
+
+:::
+
+:::
+
+:::{.column width="60%"}
+
+:::{.fragment fragment-index=4}
+
+```{r}
+#| echo: true
+#| eval: false
+
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+
+curve_rec <- recipe(
+  response_time_min ~ distance_mi + priority + station_units +
+    active_incidents + short_crew + road_type + precip_type +
+    call_type + zone + staffing_model + day_of_week + hour + 
+    traffic_index,
+  data = train) |>
+  step_impute_median(traffic_index) |>
+  step_num2factor(hour, transform = \(x) x + 1,
+                  levels = as.character(0:23)) |>
+  step_unknown(road_type, precip_type) |>
+  step_novel(all_nominal_predictors()) |>
+  step_other(all_nominal_predictors(), threshold = 0.01) |>
+  step_poly(traffic_index, degree = 2, 
+            options = list(raw = TRUE)) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors())
+
+curve_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(curve_rec)
+
+curve_fit <- curve_wf |>
+  fit(train)
+```
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Wait... That's Not the U-Shape We Saw?
+
+<div style="font-size:14pt">
+
+:::{.fragment}
+
+Last time, we plotted the *average response time* across traffic bins and saw a U-shape. If we looked at our fitted model coefficients, we'd see that our model's curve is flat when traffic is light and *climbs* as traffic gets heavier. Which is it?
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3
+#| fig.width: 12
+
+traffic_bins <- train |>
+  drop_na(traffic_index) |>
+  mutate(bin = ntile(traffic_index, 25)) |>
+  group_by(bin) |>
+  summarize(traffic_index = mean(traffic_index),
+            response_time_min = mean(response_time_min))
+
+p_raw <- traffic_bins |>
+  ggplot(aes(x = traffic_index, y = response_time_min)) +
+  geom_point(size = 3) +
+  labs(title = "Raw Averages (All Calls)",
+       x = "Traffic Index (Bin Average)",
+       y = "Average Response Time (min)")
+
+base_call <- tibble(
+  zone = "urban", road_type = "arterial", call_type = "cardiac",
+  precip_type = "none", staffing_model = "career", day_of_week = "Wed",
+  hour = 14, distance_mi = 1.5, priority = 1, station_units = 3,
+  active_incidents = 2, short_crew = 0
+)
+
+traffic_grid <- crossing(base_call, traffic_index = seq(0.02, 0.98, length.out = 100))
+
+p_model <- traffic_grid |>
+  bind_cols(curve_fit |> predict(traffic_grid),
+            curve_fit |> predict(traffic_grid, type = "conf_int")) |>
+  ggplot(aes(x = traffic_index, y = .pred)) +
+  geom_ribbon(aes(ymin = .pred_lower, ymax = .pred_upper), alpha = 0.3) +
+  geom_line(linewidth = 1.2) +
+  labs(title = "Model: One Fixed Call, Varying Only Traffic",
+       x = "Traffic Index",
+       y = "Predicted Response Time (min)")
+
+p_raw | p_model
+```
+
+:::
+
+:::{.fragment}
+
+Both. Light-traffic calls tend to be *rural* calls, and those travel much farther. The raw averages mix the effect of traffic with the effect of distance and zone. Once we hold those fixed, a lighter traffic index doesn't slow a call down.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+train |>
+  group_by(zone) |>
+  summarize(`Avg Traffic Index` = mean(traffic_index, na.rm = TRUE),
+            `Avg Distance (mi)` = mean(distance_mi),
+            `Avg Response (min)` = mean(response_time_min)) |>
+  rename(Zone = zone) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+</div>
+
+## Do the Intervals Deliver at *Every* Traffic Level?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+A 95% prediction interval should capture about 95% of new calls. Let's check on the *validation* data -- overall, and by traffic level:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+coverage <- curve_fit |>
+  augment(validation) |>
+  bind_cols(curve_fit |> predict(validation, type = "pred_int")) |>
+  mutate(covered = response_time_min >= .pred_lower &
+           response_time_min <= .pred_upper,
+         sq_err = (response_time_min - .pred)^2)
+```
+
+```{r}
+#| echo: false
+#| eval: true
+
+coverage |>
+  drop_na(traffic_index) |>
+  mutate(`Traffic Group` = ntile(traffic_index, 5)) |>
+  group_by(`Traffic Group`) |>
+  summarize(`Avg Traffic` = mean(traffic_index),
+            Calls = n(),
+            `% Rural` = 100 * mean(zone == "rural"),
+            `Avg Distance (mi)` = mean(distance_mi),
+            RMSE = sqrt(mean(sq_err)),
+            `% Inside 95% PI` = 100 * mean(covered)) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+Overall, about `r round(100 * mean(coverage$covered), 1)`% of validation calls fall inside their 95% prediction intervals. But for the lightest-traffic group -- the group with the most rural calls -- the RMSE is the largest and the coverage is the lowest.
+
+:::
+
+:::{.fragment}
+
+Our model uses *one* estimate of spread for every call, so its intervals are a compromise. This is the constant variance assumption again, now showing up *across a numerical predictor*.
+
+:::
+
+</div>
+
+## Summary
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+With curved terms, **there is no single slope**. The coefficients on $x$ and $x^2$ work together to define a *curve*, and the slope at $x$ is $\beta_1 + 2\beta_2 x$. A good interpretation names the *location*, the units, the direction and size, the hedges, the context, and the uncertainty. Terms that don't curve are interpreted exactly as before.
+
+:::
+
+:::{.fragment}
+
+**In the *statistical learning* setting**, we saw that the straight-line slope was a compromise that was only right near one value of `lstat`, and that the `lstat` coefficient changed meaning when we added the squared term. We computed slopes by hand and with `{marginaleffects}`, saw how the effect of a unit change in an explanatory variable on the response depends on where we start, tested `lstat` as a whole with a nested model test, and found that the turning point of the curve sits in a sparse corner of the data.
+
+:::
+
+:::{.fragment}
+
+**In a brief visit to the *machine learning* setting**, we found that the model's traffic curve disagreed with the raw averages -- because it answered a conditional question -- and that prediction intervals which deliver overall can fail at particular traffic levels. Here, we check a model's curves against the data and its performance across the range of the curved predictor, rather than interpreting coefficients.
+
+:::
+
+:::{.fragment}
+
+**The common thread:** Curved terms add *locations* to every interpretation -- and every location needs a check that the model is being asked something it has seen.
+
+:::
+
+</div>
+
+## Next Time...
+
+<center>
+
+<font size="120pt"><br/> Interaction Terms in Models
+</font>
+
+</center>

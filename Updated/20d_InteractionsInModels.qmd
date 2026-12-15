@@ -1,0 +1,1638 @@
+---
+title: "Higher-Order Terms: Hypothesizing and Implementing Interactions"
+author: Dr. Gilbert
+format:
+  revealjs:
+    smaller: true
+date: today
+date-format: long
+theme: serif
+incremental: true
+---
+
+```{r global-options, include=FALSE}
+library(tidyverse)
+library(tidymodels)
+library(palmerpenguins)
+library(patchwork)
+library(kableExtra)
+library(plotly)
+tidymodels_prefer()
+
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+
+# Two penguins are missing all of their measurements and eleven more are missing `sex`.
+# We set those aside so that every model today is fit to the same penguins.
+penguins <- palmerpenguins::penguins |>
+  mutate(flipper_length_mm = as.numeric(flipper_length_mm),
+         body_mass_g = as.numeric(body_mass_g)) |>
+  drop_na(body_mass_g, flipper_length_mm, bill_length_mm, bill_depth_mm, sex, year)
+
+ems <- read_csv("https://raw.githubusercontent.com/agmath/RegressionCourse/refs/heads/main/Updated/ems_response_times.csv")
+
+options(kable_styling_bootstrap_options = c("hover", "striped"))
+options(knitr.kable.NA = "--")
+options(scipen = 999)
+
+# Helpers for formatting model output compactly on slides
+fmt_p <- function(p){
+  ifelse(is.na(p), "--", ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p)))
+}
+
+show_tidy <- function(fit, size = 15, conf.int = TRUE){
+  fit |>
+    tidy(conf.int = conf.int) |>
+    mutate(p.value = fmt_p(p.value)) |>
+    kable(digits = 3) |>
+    kable_styling(font_size = size)
+}
+
+# Helpers for pulling numbers out of model output for inline text
+f1 <- function(x) sprintf("%.1f", x)
+f2 <- function(x) sprintf("%.2f", x)
+f3 <- function(x) sprintf("%.3f", x)
+r2 <- function(fit) glance(extract_fit_engine(fit))$r.squared
+nested_p <- function(small, big){
+  anova(extract_fit_engine(small), extract_fit_engine(big))$"Pr(>F)"[2]
+}
+
+# One model specification for the whole day
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+
+#Set ggplot base theme
+theme_set(theme_bw(base_size = 14))
+```
+
+```{css}
+code.sourceCode {
+  font-size: 1.3em;
+  /* or try font-size: xx-large; */
+}
+
+a {
+  color: purple;
+}
+
+a:link {
+  color: purple;
+}
+
+a:visited {
+  color: purple;
+}
+```
+
+## The Highlights
+
+<div style="font-size:18pt">
+
++ What if the association between a predictor and the response *depends on another predictor*?
+
+::::{.columns}
+
+:::{.column width="50%"}
+
++ The Statistical Learning Setting
+
+  + What is an interaction, and why might we *hypothesize* one?
+  + What are the three types of two-way interactions, and what does each allow for?
+  + How do we implement an interaction with `step_interact()`?
+  + Why do the lower-order terms have to stay?
+  + How do we test a whole set of interaction terms at once?
+  + Why shouldn't we go fishing for interactions?
+
+:::
+
+:::{.column width="50%"}
+
++ The Machine Learning Setting
+
+  + Does the cost of a mile of distance depend on *where* (and *when*) the call happens?
+  + How do we build recipes with several candidate interactions?
+  + Which interactions improve predictions on the validation data -- and by how much?
+  + Where does an interaction help the model?
+
+:::
+
+::::
+
+</div>
+
+## Statistical Learning Reminders
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+We've defined the statistical learning setting to be one where we come to our modeling scenarios with a pre-determined model form and our primary goal is *inference* (interpretation).
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're back with the Palmer penguins -- body measurements for three species of penguin observed near Palmer Station, Antarctica. A handful of penguins are missing measurements, so we're working with the `r nrow(penguins)` penguins for which we have everything.
+
+:::
+
+:::{.fragment}
+
+```{r}
+penguins |>
+  select(body_mass_g, flipper_length_mm, bill_length_mm, bill_depth_mm, species, sex) |>
+  head() |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+**Objective:** Today is about *hypothesizing* and *implementing* interactions. We'll decide which interactions are worth proposing, build them into models, fit them, plot them, and test them. We will *not* interpret the coefficients today -- interpretation gets its own discussion next time. Since this is the statistical learning setting, we use all `r nrow(penguins)` penguins.
+
+:::
+
+:::{.fragment}
+
+**Repeated Testing Disclaimer:** As one more reminder, we're using the `penguins` data each day for convenience. In reality, we'd propose a single model structure for any single study and corresponding data set -- otherwise, we're [*p-hacking* and engaging in unethical analyses](https://www.npr.org/sections/thesalt/2018/09/26/651849441/cornell-food-researchers-downfall-raises-larger-questions-for-science).
+
+:::
+
+</div>
+
+## Motivation
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+Here is a model for body mass using flipper length and species -- one we've fit before:
+
+:::
+
+```{r}
+#| include: false
+
+parallel_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ flipper_length_mm + species, data = penguins) |>
+               step_dummy(species)) |>
+  fit(penguins)
+
+flipper_grid <- crossing(
+  flipper_length_mm = seq(min(penguins$flipper_length_mm),
+                          max(penguins$flipper_length_mm),
+                          length.out = 250),
+  species = levels(penguins$species)
+)
+
+parallel_preds <- parallel_fit |>
+  augment(flipper_grid)
+```
+
+:::{.fragment}
+
+::::{.columns}
+
+:::{.column width="15%"}
+
+:::
+
+:::{.column width="70%"}
+
+```{r}
+#| fig.height: 4
+#| fig.align: center
+
+ggplot() +
+  geom_point(data = penguins,
+             aes(x = flipper_length_mm,
+                 y = body_mass_g,
+                 color = species),
+             alpha = 0.75) +
+  geom_line(data = parallel_preds,
+            aes(x = flipper_length_mm,
+                y = .pred,
+                color = species),
+            linewidth = 1.5) +
+  labs(x = "Flipper Length (mm)",
+       y = "Body Mass (g)",
+       color = "Species",
+       caption = "Are parallel lines appropriate here?")
+```
+
+:::
+
+:::{.column width="15%"}
+
+:::
+
+::::
+
+:::
+
+:::{.fragment}
+
+::::{.columns}
+
+:::{.column width="15%"}
+
+:::
+
+:::{.column width="70%"}
+
+```{r}
+#| fig.height: 4
+#| fig.align: center
+
+ggplot() +
+  geom_point(data = penguins,
+             aes(x = flipper_length_mm,
+                 y = body_mass_g,
+                 color = species),
+             alpha = 0.75) +
+  geom_line(data = parallel_preds,
+            aes(x = flipper_length_mm,
+                y = .pred,
+                color = species),
+            linewidth = 1.5) +
+  labs(x = "Flipper Length (mm)",
+       y = "Body Mass (g)") +
+  facet_wrap(~species, ncol = 3) +
+  theme(legend.position = "None")
+```
+
+:::
+
+:::{.column width="15%"}
+
+:::
+
+::::
+
+:::
+
+</div>
+
+## Motivation
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+In our first discussion on higher-order terms, we saw how to use polynomial terms in regression models.
+
++ We use polynomial terms when the expected change in the response due to a change in a predictor changes depending on the "current" value of *that same predictor*
++ That is, the expected change in the response is *not constant*
++ With polynomial terms, we allow for associations to *bend* or *curve*.
+
+:::
+
+:::{.fragment}
+
+There is another way for an association between a predictor and the response to be non-constant...
+
+:::
+
+:::{.fragment}
+
+> What if the effect of a change in one predictor on the response depends on the value of a *different* predictor, as we've come to suspect with flipper length, species, and body mass on the previous slide?
+
+:::
+
+:::{.fragment}
+
+We can handle this scenario using *interactions*.
+
+:::
+
+</div>
+
+## Types of Interactions
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+There are three main types of *two-way interactions*. Each one allows our model to do something different:
+
+:::
+
++ **Categorical-Categorical:** An interaction between two categorical variables. *Allows* a unique intercept for each combination of levels
++ **Categorical-Numerical:** An interaction between a categorical variable and a numerical variable. *Allows* a unique slope (or curve) for each level of the categorical variable
++ **Numerical-Numerical:** An interaction between two numerical variables. *Allows* the slope in the direction of one variable to change with the value of the other
+
+:::{.fragment}
+
+Today we'll see how to *hypothesize* and *implement* each type. Next time, we'll learn how to *interpret* models that include them.
+
+:::
+
+</div>
+
+## Why Hypothesize an Interaction?
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+An interaction is a *claim*: the association between one predictor and the response depends on the value of another predictor. Like any other claim in the statistical learning setting, it should come from *subject-matter knowledge*, and it should come **before** we look at the data or fit a model.
+
+:::
+
+:::{.fragment}
+
+**In the penguins data**, we might hypothesize that:
+
++ Penguins of different species have different body proportions, so a millimeter of flipper may not "translate" into the same number of grams for each species (*categorical-numerical*)
++ The difference in body mass between male and female penguins might be larger for some species than for others (*categorical-categorical*)
++ Bill length and bill depth describe the size of the same structure, so their *joint* effect may not be a simple sum (*numerical-numerical*)
+
+:::
+
+:::{.fragment}
+
+**Why not have everything interact?** The number of possible two-way interactions grows *very* quickly with the number of predictors:
+
+```{r}
+tibble(`Number of Predictors` = c(5, 10, 20, 50)) |>
+  mutate(`Possible Two-Way Interactions` = choose(`Number of Predictors`, 2)) |>
+  kable() |>
+  kable_styling(font_size = 16, full_width = FALSE)
+```
+
+:::
+
+:::{.fragment}
+
+If we tested all `r choose(10, 2)` possible interactions among ten predictors at the $\alpha = 0.05$ level, we'd expect about `r round(0.05 * choose(10, 2), 1)` of them to look "significant" by chance alone -- even if none were real.
+
+:::
+
+</div>
+
+## A Rule About Lower-Order Terms
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+As with polynomial terms, interactions are *higher-order* terms. If an interaction stays in the model, **so do its component terms** -- regardless of whether those component terms are statistically significant on their own.
+
+:::
+
+:::{.fragment}
+
+**Why?** Dropping a component term quietly makes a strong assumption. Suppose we keep `species`$\cdot$`flipper_length_mm` but drop the `species` terms. Then we've claimed that all three species' lines pass through the *same point* when flipper length is $0$mm -- a flipper length that no penguin has.
+
+:::
+
+:::{.fragment}
+
+**Term-based assessments** still happen, but a categorical variable with several levels brings *several* interaction terms along with it. We evaluate those terms *together*, with a nested model test, and then keep or drop them as a set.
+
+:::
+
+</div>
+
+## Categorical-Numerical Interactions: The Hypothesis
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**Our question:** Does the association between flipper length and body mass change based on the species of penguin?
+
+:::
+
+:::{.fragment}
+
+We investigate by constructing and analysing a model that includes an interaction between `species` and flipper length. Compare the model forms below:
+
+:::
+
+:::{.fragment}
+
+**Model with Flipper Length and Species Independently:**
+
+$$\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{flipper length}\right) + \beta_2\cdot\left(\text{speciesChinstrap}\right) + \beta_3\cdot\left(\text{speciesGentoo}\right)$$
+
+:::
+
+:::{.fragment}
+
+**Model with Interaction Between Flipper Length and Species:**
+
+$$\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &\beta_1\cdot\left(\text{flipper length}\right) + \beta_2\cdot\left(\text{speciesChinstrap}\right) + \beta_3\cdot\left(\text{speciesGentoo}\right) + \\
+&\beta_4\cdot\left(\text{flipper length}\right)\left(\text{speciesChinstrap}\right) +\\
+&\beta_5\cdot\left(\text{flipper length}\right)\left(\text{speciesGentoo}\right)
+\end{align}}$$
+
+:::
+
+:::{.fragment}
+
+The interaction adds one new term for each of the *non-baseline* levels of `species`.
+
+:::
+
+</div>
+
+## Implementing the Interaction
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+In `{tidymodels}`, we use `step_interact()` as part of our *recipe* to create an interaction. Because an interaction is built from the *dummy variables* for a categorical predictor, `step_interact()` comes **after** `step_dummy()`:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+#| code-line-numbers: "|7-10|9-10|10|"
+
+fl_main_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ flipper_length_mm + species, data = penguins) |>
+               step_dummy(species)) |>
+  fit(penguins)
+
+fl_int_rec <- recipe(body_mass_g ~ flipper_length_mm + species,
+                     data = penguins) |>
+  step_dummy(species) |>
+  step_interact(~ starts_with("species"):flipper_length_mm)
+
+fl_int_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(fl_int_rec)
+
+fl_int_fit <- fl_int_wf |>
+  fit(penguins)
+```
+
+:::
+
+:::{.fragment}
+
+The tilde `~` starts the interaction formula, and the colon `:` joins the two interacting variables. The helper `starts_with("species")` selects *every* dummy column that begins with `species` -- so we don't have to name each one.
+
+:::
+
+</div>
+
+## The Fitted Model
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+```{r}
+show_tidy(fl_int_fit, size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+Compared to the model without an interaction, our model needed `r nrow(tidy(fl_int_fit)) - nrow(tidy(fl_main_fit))` additional $\beta$-coefficients -- one for each non-baseline species.
+
+:::
+
+:::{.fragment}
+
+We won't interpret these coefficients today. For now, we want to see what the interaction *allows* our model to do.
+
+:::
+
+</div>
+
+## What the Interaction Allows
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+fl_int_preds <- fl_int_fit |>
+  augment(flipper_grid)
+```
+
+:::{.fragment}
+
+::::{.columns}
+
+:::{.column width="15%"}
+
+:::
+
+:::{.column width="70%"}
+
+```{r}
+#| fig.align: center
+#| fig.height: 4
+
+ggplot() +
+  geom_point(data = penguins,
+             aes(x = flipper_length_mm,
+                 y = body_mass_g,
+                 color = species),
+             alpha = 0.5) +
+  geom_line(data = fl_int_preds,
+            aes(x = flipper_length_mm,
+                y = .pred,
+                color = species),
+            linewidth = 1.5) +
+  labs(x = "Flipper Length (mm)",
+       y = "Body Mass (g)",
+       color = "Species")
+```
+
+:::
+
+:::{.column width="15%"}
+
+:::
+
+::::
+
+:::
+
+:::{.fragment}
+
+We still have three lines -- one for each species -- but they are **no longer parallel**. The interaction gave each species its own *slope*.
+
+:::
+
+</div>
+
+## Is the Interaction Worth Keeping? Test the Terms Together
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+The interaction is represented by *two* coefficients, so no single $t$-test answers "do the slopes differ across species?" That's a job for a nested model test:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+anova(extract_fit_engine(fl_main_fit), extract_fit_engine(fl_int_fit)) |>
+  tidy() |>
+  mutate(p.value = fmt_p(p.value)) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+The test has two extra terms (see `df`), and its $p$-value is `r fmt_p(nested_p(fl_main_fit, fl_int_fit))`. There is evidence that the slope depends on species. The improvement is modest, though -- $R^2$ moves from about `r f3(r2(fl_main_fit))` to `r f3(r2(fl_int_fit))` -- so a *reason* for the interaction (the hypothesis we made before fitting) matters.
+
+:::
+
+</div>
+
+## Mini-Summary: Categorical-Numerical Interactions
+
+<div style="font-size:18pt">
+
++ Interactions between a categorical variable and a numerical variable investigate whether the effect of a unit increase in the numerical variable *differs across the levels* of the categorical variable
++ The result of including such an interaction is **a unique slope (or curve) for each level of the categorical variable**
++ We implement it with `step_dummy()` followed by `step_interact()`, and we assess the whole set of interaction terms with a nested model test
+
+</div>
+
+## Categorical-Categorical Interactions: The Hypothesis
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**Our question:** Is the difference in body mass between male and female penguins the same for every species?
+
+:::
+
+:::{.fragment}
+
+Let's keep flipper length in the model, and compare the model forms:
+
+:::
+
+:::{.fragment}
+
+**Model with Species and Sex Independently:**
+
+$$\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &\beta_1\cdot\left(\text{flipper length}\right) + \beta_2\cdot\left(\text{speciesChinstrap}\right) + \beta_3\cdot\left(\text{speciesGentoo}\right) + \beta_4\cdot\left(\text{sexmale}\right)
+\end{align}}$$
+
+:::
+
+:::{.fragment}
+
+**Model with Interaction Between Species and Sex:**
+
+$$\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &\beta_1\cdot\left(\text{flipper length}\right) + \beta_2\cdot\left(\text{speciesChinstrap}\right) + \beta_3\cdot\left(\text{speciesGentoo}\right) + \beta_4\cdot\left(\text{sexmale}\right) +\\
+&\beta_5\cdot\left(\text{speciesChinstrap}\right)\left(\text{sexmale}\right) +\\
+&\beta_6\cdot\left(\text{speciesGentoo}\right)\left(\text{sexmale}\right)
+\end{align}}$$
+
+:::
+
+</div>
+
+## Implementing the Interaction
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We build this model in exactly the same way. Both categorical predictors become dummy variables first, and `step_interact()` combines them:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+#| code-line-numbers: "|8-11|10-11|11|"
+
+ss_main_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ flipper_length_mm + species + sex,
+                    data = penguins) |>
+               step_dummy(species, sex)) |>
+  fit(penguins)
+
+ss_int_rec <- recipe(body_mass_g ~ flipper_length_mm + species + sex,
+                     data = penguins) |>
+  step_dummy(species, sex) |>
+  step_interact(~ starts_with("species"):starts_with("sex"))
+
+ss_int_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(ss_int_rec)
+
+ss_int_fit <- ss_int_wf |>
+  fit(penguins)
+```
+
+:::
+
+:::{.fragment}
+
+Our interaction model has `r nrow(tidy(ss_int_fit)) - nrow(tidy(ss_main_fit))` more coefficients than the model with species and sex entering independently. With three species and two sexes, there are $3 \times 2 = 6$ *combinations* of levels.
+
+:::
+
+</div>
+
+## What the Interaction Allows
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+ss_grid <- crossing(
+  flipper_length_mm = seq(min(penguins$flipper_length_mm),
+                          max(penguins$flipper_length_mm),
+                          length.out = 250),
+  species = levels(penguins$species),
+  sex = c("female", "male")
+)
+
+ss_main_preds <- ss_main_fit |>
+  augment(ss_grid)
+
+ss_int_preds <- ss_int_fit |>
+  augment(ss_grid)
+```
+
+:::{.fragment}
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+**Species and Sex, Independently**
+
+```{r}
+#| fig.align: center
+#| fig.height: 6
+
+ggplot() +
+  geom_point(data = penguins,
+             aes(x = flipper_length_mm,
+                 y = body_mass_g,
+                 color = species),
+             alpha = 0.7) +
+  geom_line(data = ss_main_preds,
+            aes(x = flipper_length_mm,
+                y = .pred,
+                color = species,
+                linetype = sex),
+            linewidth = 1.25) +
+  labs(x = "Flipper Length (mm)",
+       y = "Body Mass (g)",
+       color = "Species",
+       linetype = "Sex")
+```
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+**With the Species-Sex Interaction**
+
+```{r}
+#| fig.align: center
+#| fig.height: 6
+
+ggplot() +
+  geom_point(data = penguins,
+             aes(x = flipper_length_mm,
+                 y = body_mass_g,
+                 color = species),
+             alpha = 0.6) +
+  geom_line(data = ss_int_preds,
+            aes(x = flipper_length_mm,
+                y = .pred,
+                color = species,
+                linetype = sex),
+            linewidth = 1.25) +
+  labs(x = "Flipper Length (mm)",
+       y = "Body Mass (g)",
+       color = "Species",
+       linetype = "Sex")
+```
+
+:::
+
+:::
+
+::::
+
+:::
+
+:::{.fragment}
+
+Both models have six *parallel* lines. With the interaction, the *vertical gap* between a species' male and female lines is free to be different for each species. All six lines still share the same slope.
+
+:::
+
+</div>
+
+## Is the Interaction Worth Keeping? Test the Terms Together
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+anova(extract_fit_engine(ss_main_fit), extract_fit_engine(ss_int_fit)) |>
+  tidy() |>
+  mutate(p.value = fmt_p(p.value)) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+Two additional terms, and a $p$-value of `r fmt_p(nested_p(ss_main_fit, ss_int_fit))`. The hypothesis that the male-female difference is the same for every species is not supported -- the data are consistent with *sexual dimorphism that differs by species*.
+
+:::
+
+:::{.fragment}
+
+Note that we only reached this conclusion about the interaction *as a set*. We'd never decide to keep `species_Gentoo_x_sex_male` while discarding `species_Chinstrap_x_sex_male`.
+
++ Doing so would require grouping the *chinstrap* and *adelie* penguins together, ignoring the species difference between the two -- essentially saying that all effects are the same for *chinstrap* and *adelie* penguins.
+
+:::
+
+</div>
+
+## Mini-Summary: Categorical-Categorical Interactions
+
+<div style="font-size:18pt">
+
++ Interactions between two categorical variables investigate whether the effect of a change in the level of one variable depends on the level of the other
++ The result of including such an interaction is **a unique model intercept for each combination of levels** of the two variables
++ The resulting lines will still be *parallel* unless a categorical-numerical interaction is present as well
+
+</div>
+
+## Numerical-Numerical Interactions: The Hypothesis
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**Our question:** Is the association between bill length and body mass different for penguins with deep bills than for penguins with shallow bills?
+
+:::
+
+:::{.fragment}
+
+A *reason* for suspecting this: bill length and bill depth are two linear dimensions of the same structure. If body mass scales with something like *volume*, products of linear measurements show up naturally -- and a product is exactly what an interaction term is.
+
+:::
+
+:::{.fragment}
+
+**Model with Bill Length and Bill Depth Independently:**
+
+$$\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1 \cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right)$$
+
+:::
+
+:::{.fragment}
+
+**Model with Interaction Between Bill Length and Bill Depth:**
+
+$$\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &\beta_1 \cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right) +\\
+&\beta_3\cdot\left(\text{bill length}\right)\left(\text{bill depth}\right)
+\end{align}}$$
+
+:::
+
+:::{.fragment}
+
+With two numerical predictors there are no dummy variables to build -- the interaction term is just the *product* of the two columns.
+
+:::
+
+</div>
+
+## Implementing the Interaction
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+No real changes here -- we'll use `step_interact()` again, and there's no `step_dummy()` needed:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+#| code-line-numbers: "|7-9|9|"
+
+bl_main_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ bill_length_mm + bill_depth_mm,
+                    data = penguins)) |>
+  fit(penguins)
+
+bl_int_rec <- recipe(body_mass_g ~ bill_length_mm + bill_depth_mm,
+                     data = penguins) |>
+  step_interact(~ bill_length_mm:bill_depth_mm)
+
+bl_int_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(bl_int_rec)
+
+bl_int_fit <- bl_int_wf |>
+  fit(penguins)
+```
+
+:::
+
+:::{.fragment}
+
+```{r}
+show_tidy(bl_int_fit, size = 16)
+```
+
+:::
+
+</div>
+
+## What the Interaction Allows
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+bl_grid <- crossing(
+  bill_length_mm = seq(min(penguins$bill_length_mm),
+                       max(penguins$bill_length_mm),
+                       length.out = 250),
+  bill_depth_mm = c(14, 17, 20)
+)
+
+bl_int_preds <- bl_int_fit |>
+  augment(bl_grid)
+```
+
+::::{.columns}
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| fig.align: center
+#| fig.height: 4
+
+ggplot() +
+  geom_point(data = penguins,
+             aes(x = bill_length_mm,
+                 y = body_mass_g),
+             alpha = 0.4) +
+  geom_line(data = bl_int_preds,
+            aes(x = bill_length_mm,
+                y = .pred,
+                color = as.factor(bill_depth_mm)),
+            linewidth = 1.5) +
+  labs(x = "Bill Length (mm)",
+       y = "Body Mass (g)",
+       color = "Bill Depth (mm)")
+```
+
+:::
+
+:::
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+Fixing a bill depth gives us a *straight line*, but the lines for different bill depths aren't parallel. The model is a **warped surface**.
+
+:::
+
+:::{.fragment}
+
+The slope in the direction of bill length is free to change with bill depth, and the slope in the direction of bill depth is free to change with bill length.
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+
+# Coefficients from regression table
+b0 <- -25718.181; b1 <- 718.853; b2 <- 1493.496; b3 <- -36.317
+
+f <- function(bl, bd) b0 + b1*bl + b2*bd + b3*bl*bd
+
+bl_seq <- seq(min(penguins$bill_length_mm, na.rm = TRUE),
+              max(penguins$bill_length_mm, na.rm = TRUE), length.out = 50)
+bd_seq <- seq(min(penguins$bill_depth_mm, na.rm = TRUE),
+              max(penguins$bill_depth_mm, na.rm = TRUE), length.out = 50)
+
+# plotly wants z[i, j] with i indexing y (depth) and j indexing x (length),
+# so we transpose the outer() result
+z <- t(outer(bl_seq, bd_seq, f))
+
+plot_ly(height = 350) |>
+  add_surface(x = ~bl_seq, y = ~bd_seq, z = ~z, opacity = 0.7) |>
+  add_markers(data = penguins |> tidyr::drop_na(bill_length_mm, bill_depth_mm, body_mass_g),
+              x = ~bill_length_mm, y = ~bill_depth_mm, z = ~body_mass_g,
+              marker = list(size = 3, color = "black")) |>
+  plotly::layout(scene = list(xaxis = list(title = "Bill Length (mm)"),
+                      yaxis = list(title = "Bill Depth (mm)"),
+                      zaxis = list(title = "Body Mass (g)")))
+```
+
+:::
+
+</div>
+
+## Is the Interaction Worth Keeping?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Again, we're comparing the two models:
+
+$$\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &\beta_1 \cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right)\\ \text{ and }\\ \mathbb{E}\left[\text{body mass}\right] = \beta_0 + &\beta_1 \cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right) +\\
+&\beta_3\cdot\left(\text{bill length}\right)\left(\text{bill depth}\right)
+\end{align}}$$
+
+:::
+
+:::{.fragment}
+
+The hypotheses are:
+
+$$\begin{array}{l} H_0: \text{The simpler (more parsimonious) model suffices}\\ H_a: \text{The model including the interaction is a significant improvement}\end{array}$$
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+anova(extract_fit_engine(bl_main_fit), extract_fit_engine(bl_int_fit)) |>
+  tidy() |>
+  mutate(p.value = fmt_p(p.value)) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+This interaction has a single coefficient, and the evidence looks convincing: $p$-value of `r fmt_p(nested_p(bl_main_fit, bl_int_fit))`, and $R^2$ rising from about `r f3(r2(bl_main_fit))` to `r f3(r2(bl_int_fit))`. We had a reason for the hypothesis, and the data agree. (Also, with just one extra term, the nested model test is equivalent to the simple t-test on the interaction term.)
+
+:::
+
+:::{.fragment}
+
+...but before we believe it, we should ask: **what else could be producing this?**
+
+:::
+
+</div>
+
+## Hold On -- What About Species?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We've seen that species differ in body mass *and* in bill shape. What happens to our interaction when we account for `species`?
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+#| code-line-numbers: "|3-5|5|10-13|12-13|5,12|"
+
+bls_main_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ bill_length_mm + bill_depth_mm + species,
+                    data = penguins) |>
+               step_dummy(species)) |>
+  fit(penguins)
+
+bls_int_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ bill_length_mm + bill_depth_mm + species,
+                    data = penguins) |>
+               step_dummy(species) |>
+               step_interact(~ bill_length_mm:bill_depth_mm)) |>
+  fit(penguins)
+```
+
+:::
+
+</div>
+
+## Hold On -- What About Species?
+
+<div style="font-size:14pt">
+
+We've seen that species differ in body mass *and* in bill shape. What happens to our interaction when we account for `species`?
+
+:::{.fragment}
+
+Similarly, we're comparing the two models:
+
+$$\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &\beta_1 \cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right) +\\ & \beta_3\cdot\left(\text{species_Chinstrap}\right) + \beta_4\cdot\left(\text{species_Gentoo}\right)\\ \text{ and }\\ \mathbb{E}\left[\text{body mass}\right] = \beta_0 + &\beta_1 \cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right) +\\
+& \beta_3\cdot\left(\text{species_Chinstrap}\right) + \beta_4\cdot\left(\text{species_Gentoo}\right) +\\
+&\beta_5\cdot\left(\text{bill length}\right)\left(\text{bill depth}\right)
+\end{align}}$$
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+anova(extract_fit_engine(bls_main_fit), extract_fit_engine(bls_int_fit)) |>
+  tidy() |>
+  mutate(p.value = fmt_p(p.value)) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+Once the base model accounts for `species` differences, $p$-value updated from `r fmt_p(nested_p(bl_main_fit, bl_int_fit))` to `r fmt_p(nested_p(bls_main_fit, bls_int_fit))`. Much of the apparent bill length-bill depth interaction was *species in disguise*: the three species form three separate clusters, and a product term can mimic that structure.
+
+:::
+
+:::{.fragment}
+
+An interaction that looks real in a model which *omits* an important grouping variable may not survive once we include it. A *reason* for a hypothesis isn't enough on its own -- we still need to ask what else could explain what we see.
+
+:::
+
+</div>
+
+## Mini-Summary: Numerical-Numerical Interactions
+
+<div style="font-size:18pt">
+
++ Interactions between two numerical variables investigate whether the effect of a unit increase in one numerical predictor depends on the value of the other
++ The result of including such an interaction is a **warped surface** -- holding one numerical predictor constant gives a *straight line* in the other, but the slope of that line changes with the value we hold fixed
++ We implement it with `step_interact()` -- no dummy variables needed -- and the interaction is a single coefficient
++ These are the most delicate interactions to interpret. We'll take our time with them next time
+
+</div>
+
+## Wait...What About Interactions Between More than Two Predictors???
+
+. . .
+
+::::{.columns}
+
+:::{.column width="25%"}
+
+:::
+
+:::{.column width="50%"}
+
+<center>
+<div style="transform: scale(0.65); transform-origin: top center; height: 380px;">
+<blockquote class="twitter-tweet"><p lang="en" dir="ltr">Sup. It&#39;s a dirty job, but someone&#39;s gotta provide plausible and defensible rationales for nonmonotonic interactions. <a href="http://t.co/arCeYeK9Ot">pic.twitter.com/arCeYeK9Ot</a></p>&mdash; Research Wahlberg (@ResearchMark) <a href="https://twitter.com/ResearchMark/status/527489859636985857?ref_src=twsrc%5Etfw">October 29, 2014</a></blockquote> <script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>
+</div>
+
+</center>
+
+:::
+
+:::{.column width="25%"}
+
+:::
+
+::::
+
+## What Should We Do in the Statistical Learning Setting?
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**Hypothesize first.** Use subject-matter knowledge to propose a short list of interactions *before* looking at the data you'll fit the model to. If we go looking for interactions in the same data we use to test them, the $p$-values no longer mean what they claim.
+
+:::
+
+:::{.fragment}
+
+**Implement carefully.** `step_dummy()` first, then `step_interact()`. Use `starts_with()` to select all of a categorical variable's dummy columns.
+
+:::
+
+:::{.fragment}
+
+**Test the set.** A categorical interaction with several levels brings several coefficients. Evaluate them together with a nested model test.
+
+:::
+
+:::{.fragment}
+
+**Keep lower-order terms.** If an interaction stays, its component terms stay.
+
+:::
+
+:::{.fragment}
+
+**Ask what else could explain it.** An interaction can be standing in for a grouping variable we've left out.
+
+:::
+
+:::{.fragment}
+
+**Don't interpret the coefficients one at a time.** Once an interaction is in the model, the coefficients on its component terms mean something different than they did before. That's our focus for next time.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, return to the penguins:
+
+:::
+
+1. Fit a model of `body_mass_g` using `flipper_length_mm` and `sex`, including an interaction between them. Before looking at the $p$-value, write down what you'd expect and why. Does the data agree?
+2. In the model that includes `species` and `year` (as a category), is there evidence that the species gap in body mass changes from year to year? Which interaction type is this?
+3. Choose two numerical predictors that you think might interact. Write *one sentence* justifying the interaction, and then fit the model and test it. Does it survive when you add `species`?
+4. A model includes `species`, `sex`, and `flipper_length_mm`, plus all three pairwise interactions between them. *Before* fitting it, count how many $\beta$-coefficients you expect. Then check.
+
+</div>
+
+## Machine Learning Reminders
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+We've defined the machine learning setting to be one where we come to our modeling scenarios from an exploratory standpoint and where our primary goal is *prediction*.
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're using data collected on emergency medical response times, and our objective is to predict how long an EMS team will take to arrive on the scene of an emergency, from the instant a 911 call is placed.
+
+:::
+
+:::{.fragment}
+
+**Today's Focus:** Which relationships in the EMS data might depend on *another* predictor -- and does allowing for that improve our predictions?
+
+:::
+
+:::{.fragment}
+
+We'll split the data in *exactly* the same way as always:
+
+```{r}
+#| echo: true
+#| eval: true
+
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+```
+
+:::
+
+:::{.fragment}
+
+The `test` set stays locked away, and we explore using only the `train`ing data.
+
+:::
+
+</div>
+
+## Does the Cost of a Mile Depend on Context?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Distance is the strongest single predictor of response time. But is a mile of distance the *same* in a rural area as it is in a city? Hypotheses are cheap in the machine learning setting, so let's look. (These are $4{,}000$ randomly chosen calls from `train`; the lines use *all* of `train`.)
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3
+#| fig.width: 7
+
+train |>
+  slice_sample(n = 4000) |>
+  ggplot(aes(x = distance_mi, y = response_time_min, color = zone)) +
+  geom_point(alpha = 0.2) +
+  geom_smooth(data = train, method = "lm", se = FALSE, linewidth = 1.5) +
+  labs(x = "Distance (miles)",
+       y = "Response Time (min)",
+       color = "Zone")
+```
+
+:::
+
+:::{.fragment}
+
+The lines aren't parallel. We can think of reasons why: urban miles involve signals, intersections, and congestion; rural miles are open road. The same reasoning suggests other candidates -- `road_type`, `traffic_index`, and `precip_type` all plausibly change how quickly a unit covers a mile.
+
+:::
+
+</div>
+
+## Interactions in a Recipe
+
+<div style="font-size:14pt">
+
+:::{.fragment}
+
+We start with our usual recipe, stopping after `step_dummy()`. Each candidate model then adds its own `step_interact()` and a final `step_zv()`:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+base_rec <- recipe(
+  response_time_min ~ distance_mi + priority + station_units +
+    active_incidents + short_crew + road_type + precip_type +
+    call_type + zone + staffing_model + day_of_week + hour + traffic_index,
+  data = train) |>
+  step_impute_median(traffic_index) |>
+  step_num2factor(hour, transform = \(x) x + 1,
+                  levels = as.character(0:23)) |>
+  step_unknown(road_type, precip_type) |>
+  step_novel(all_nominal_predictors()) |>
+  step_other(all_nominal_predictors(), threshold = 0.01) |>
+  step_dummy(all_nominal_predictors())
+```
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+zone_rec <- base_rec |>
+  step_interact(~ distance_mi:starts_with("zone_")) |>
+  step_zv(all_predictors())
+
+traffic_rec <- base_rec |>
+  step_interact(~ distance_mi:traffic_index) |>
+  step_zv(all_predictors())
+```
+
+:::
+
+:::{.fragment}
+
+The first is a categorical-numerical interaction and the second is numerical-numerical. Imputation and dummy variable creation happen *before* `step_interact()`, so the interaction is built from the final columns.
+
+:::
+
+</div>
+
+## Comparing Candidate Interactions on the Validation Data
+
+<div style="font-size:14pt">
+
+:::{.fragment}
+
+We'll build a recipe for each candidate -- *distance* interacting with `zone`, `road_type`, `precip_type`, `traffic_index`, and `staffing_model` -- plus one model that includes all five:
+
+:::
+
+```{r}
+#| echo: false
+#| eval: true
+
+add_ints <- function(rec, ...){
+  rec |>
+    step_interact(...) |>
+    step_zv(all_predictors())
+}
+
+int_recs <- list(
+  `No Interaction` = base_rec |> step_zv(all_predictors()),
+  `Distance x Zone` = add_ints(base_rec, ~ distance_mi:starts_with("zone_")),
+  `Distance x Road Type` = add_ints(base_rec, ~ distance_mi:starts_with("road_type_")),
+  `Distance x Precipitation` = add_ints(base_rec, ~ distance_mi:starts_with("precip_type_")),
+  `Distance x Traffic` = add_ints(base_rec, ~ distance_mi:traffic_index),
+  `Distance x Staffing` = add_ints(base_rec, ~ distance_mi:starts_with("staffing_model_")),
+  `All Five` = base_rec |>
+    step_interact(~ distance_mi:starts_with("zone_")) |>
+    step_interact(~ distance_mi:starts_with("road_type_")) |>
+    step_interact(~ distance_mi:starts_with("precip_type_")) |>
+    step_interact(~ distance_mi:traffic_index) |>
+    step_interact(~ distance_mi:starts_with("staffing_model_")) |>
+    step_zv(all_predictors())
+)
+
+int_fits <- int_recs |>
+  map(\(r) workflow() |>
+        add_model(lr_spec) |>
+        add_recipe(r) |>
+        fit(train))
+```
+
+```{r}
+#| include: false
+
+rmse_on <- function(fit, data){
+  preds <- fit |> augment(data)
+  rmse_vec(preds$response_time_min, preds$.pred)
+}
+
+int_perf <- tibble(
+  Model = names(int_fits),
+  Coefficients = map_int(int_fits, \(f) nrow(tidy(f))),
+  `Train RMSE` = map_dbl(int_fits, \(f) rmse_on(f, train)),
+  `Validation RMSE` = map_dbl(int_fits, \(f) rmse_on(f, validation))
+) |>
+  mutate(`Change in Validation RMSE` = `Validation RMSE` - `Validation RMSE`[1])
+
+best_single <- int_perf |>
+  filter(!Model %in% c("No Interaction", "All Five")) |>
+  slice_min(`Validation RMSE`)
+
+worst_single <- int_perf |>
+  filter(!Model %in% c("No Interaction", "All Five")) |>
+  slice_max(`Validation RMSE`)
+
+all_five <- int_perf |>
+  filter(Model == "All Five")
+
+none <- int_perf |>
+  filter(Model == "No Interaction")
+```
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+int_perf |>
+  kable(digits = 4) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+Every candidate improves the validation RMSE, but not by the same amount. The largest single improvement comes from **`r best_single$Model`**, and the smallest from **`r worst_single$Model`**. Including all five reduces validation RMSE from `r f3(none$"Validation RMSE")` to `r f3(all_five$"Validation RMSE")` -- an improvement of about `r f1(100 * (1 - all_five$"Validation RMSE" / none$"Validation RMSE"))`% (`r f1(60*(none$"Validation RMSE" - all_five$"Validation RMSE"))` seconds) -- at a cost of `r all_five$Coefficients - none$Coefficients` additional coefficients.
+
+:::
+
+:::{.fragment}
+
+These aren't enormous gains -- the other predictors in our model do a lot of the work -- but the *hypothesized* interactions all helped.
+
+:::
+
+</div>
+
+## Where Does the Interaction Help?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+As we've seen previously, overall RMSE can hide *where* a model improved. Let's compare the model without interactions to the model with the *distance-zone* interaction, within each zone of the `validation` data:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+bind_cols(
+  validation,
+  int_fits[["No Interaction"]] |> predict(validation) |> rename(none = .pred),
+  int_fits[["Distance x Zone"]] |> predict(validation) |> rename(zone_int = .pred)
+) |>
+  group_by(zone) |>
+  summarize(Calls = n(),
+            `RMSE: No Interaction` = rmse_vec(response_time_min, none),
+            `RMSE: Distance x Zone` = rmse_vec(response_time_min, zone_int)) |>
+  mutate(`Improvement` = `RMSE: No Interaction` - `RMSE: Distance x Zone`) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+The improvement isn't spread evenly across the zones. A model that treats every mile the same is wrong in different ways in different places, and an interaction lets it correct for that.
+
+:::
+
+</div>
+
+## Cautions in the Machine Learning Setting
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**Candidates multiply.** Our recipe has $13$ predictors, so there are `r choose(13, 2)` possible two-way interactions. Propose a short list that you can *justify*, and let the validation data referee. There are other flexible modeling methods (which we may encounter later) that can search more effectively.
+
+:::
+
+:::{.fragment}
+
+**The validation data are being used up.** When we choose among many candidates using the same validation set, the winner's score is a little optimistic. The `test` set stays locked until we've made our final choices.
+
+:::
+
+:::{.fragment}
+
+**Weigh the gain against the cost.** Every interaction adds coefficients. A tiny improvement in RMSE may not justify a much more complicated model.
+
+:::
+
+:::{.fragment}
+
+**Order matters.** Imputation and dummy variable creation come *before* `step_interact()`, and `step_zv()` should follow it (an interaction between a rare level and a numerical variable can end up constant).
+
+:::
+
+:::{.fragment}
+
+**We aren't interpreting here.** In the machine learning setting, we keep an interaction because it improves predictions on data the model hasn't seen -- not because we can explain its coefficients.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, return to the EMS models:
+
+:::
+
+1. Add `distance_mi` $\times$ `priority` (hint: `priority` is numeric in our recipe) to the comparison. Does it help?
+2. Propose an interaction that *doesn't* involve distance, and *write down why* before you fit it. Try `traffic_index` and `zone`. How does it compare to the distance interactions on the validation data?
+3. Build a model that includes your two best interactions. Is it better than either alone?
+4. Use the `validation` data to compare the model with no interactions to your best model *within* each `call_type`. Where does the interaction help the most?
+
+</div>
+
+## Summary
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+An **interaction** lets the association between a predictor and the response *depend on another predictor*. It is another higher-order term: it lets our model do more than draw one straight line, while keeping the model linear in its coefficients. We implement interactions with `step_interact()` in a *recipe*, after any `step_dummy()` that creates the columns involved.
+
+:::
+
+:::{.fragment}
+
+**In the *statistical learning* setting**, we hypothesize interactions from subject-matter knowledge, *before* fitting. Categorical-categorical interactions allow a unique intercept for each combination of levels, categorical-numerical interactions allow a unique slope for each level, and numerical-numerical interactions allow a warped surface. Lower-order terms stay whenever the interaction does, we test the interaction terms as a *set*, and we ask what else could be producing an apparent interaction.
+
+:::
+
+:::{.fragment}
+
+**In the *machine learning* setting**, we hypothesized that the cost of a mile of distance depends on context, built recipes for several candidates, and let the validation data decide which earn their place -- and checked *where* in the data they help.
+
+:::
+
+:::{.fragment}
+
+**The common thread:** An interaction is a claim about *how* two predictors work together. We should have a reason for it, check that the data support it, and be honest about how many we've tried.
+
+:::
+
+</div>
+
+## Next Time...
+
+<center>
+
+<font size="120pt"><br/> Interpreting Models With Interactions
+</font>
+
+</center>

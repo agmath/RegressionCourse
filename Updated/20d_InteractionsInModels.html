@@ -1,0 +1,2217 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<script src="20d_InteractionsInModels_files/libs/clipboard/clipboard.min.js"></script>
+<script src="20d_InteractionsInModels_files/libs/quarto-html/tabby.min.js"></script>
+<script src="20d_InteractionsInModels_files/libs/quarto-html/popper.min.js"></script>
+<script src="20d_InteractionsInModels_files/libs/quarto-html/tippy.umd.min.js"></script>
+<link href="20d_InteractionsInModels_files/libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="20d_InteractionsInModels_files/libs/quarto-html/light-border.css" rel="stylesheet">
+<link href="20d_InteractionsInModels_files/libs/quarto-html/quarto-html.min.css" rel="stylesheet" data-mode="light">
+<link href="20d_InteractionsInModels_files/libs/quarto-html/quarto-syntax-highlighting.css" rel="stylesheet" id="quarto-text-highlighting-styles"><meta charset="utf-8">
+  <meta name="generator" content="quarto-1.5.43">
+
+  <meta name="author" content="Dr.&nbsp;Gilbert">
+  <meta name="dcterms.date" content="2026-12-15">
+  <title>Higher-Order Terms: Hypothesizing and Implementing Interactions</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, minimal-ui">
+  <link rel="stylesheet" href="20d_InteractionsInModels_files/libs/revealjs/dist/reset.css">
+  <link rel="stylesheet" href="20d_InteractionsInModels_files/libs/revealjs/dist/reveal.css">
+  <style>
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    ul.task-list{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+      vertical-align: middle;
+    }
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      { color: #003b4f; background-color: #f1f3f5; }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span { color: #003b4f; } /* Normal */
+    code span.al { color: #ad0000; } /* Alert */
+    code span.an { color: #5e5e5e; } /* Annotation */
+    code span.at { color: #657422; } /* Attribute */
+    code span.bn { color: #ad0000; } /* BaseN */
+    code span.bu { } /* BuiltIn */
+    code span.cf { color: #003b4f; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #20794d; } /* Char */
+    code span.cn { color: #8f5902; } /* Constant */
+    code span.co { color: #5e5e5e; } /* Comment */
+    code span.cv { color: #5e5e5e; font-style: italic; } /* CommentVar */
+    code span.do { color: #5e5e5e; font-style: italic; } /* Documentation */
+    code span.dt { color: #ad0000; } /* DataType */
+    code span.dv { color: #ad0000; } /* DecVal */
+    code span.er { color: #ad0000; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #ad0000; } /* Float */
+    code span.fu { color: #4758ab; } /* Function */
+    code span.im { color: #00769e; } /* Import */
+    code span.in { color: #5e5e5e; } /* Information */
+    code span.kw { color: #003b4f; font-weight: bold; } /* Keyword */
+    code span.op { color: #5e5e5e; } /* Operator */
+    code span.ot { color: #003b4f; } /* Other */
+    code span.pp { color: #ad0000; } /* Preprocessor */
+    code span.sc { color: #5e5e5e; } /* SpecialChar */
+    code span.ss { color: #20794d; } /* SpecialString */
+    code span.st { color: #20794d; } /* String */
+    code span.va { color: #111111; } /* Variable */
+    code span.vs { color: #20794d; } /* VerbatimString */
+    code span.wa { color: #5e5e5e; font-style: italic; } /* Warning */
+  </style>
+  <link rel="stylesheet" href="20d_InteractionsInModels_files/libs/revealjs/dist/theme/quarto.css">
+  <link href="20d_InteractionsInModels_files/libs/revealjs/plugin/quarto-line-highlight/line-highlight.css" rel="stylesheet">
+  <link href="20d_InteractionsInModels_files/libs/revealjs/plugin/reveal-menu/menu.css" rel="stylesheet">
+  <link href="20d_InteractionsInModels_files/libs/revealjs/plugin/reveal-menu/quarto-menu.css" rel="stylesheet">
+  <link href="20d_InteractionsInModels_files/libs/revealjs/plugin/quarto-support/footer.css" rel="stylesheet">
+  <style type="text/css">
+
+  .callout {
+    margin-top: 1em;
+    margin-bottom: 1em;  
+    border-radius: .25rem;
+  }
+
+  .callout.callout-style-simple { 
+    padding: 0em 0.5em;
+    border-left: solid #acacac .3rem;
+    border-right: solid 1px silver;
+    border-top: solid 1px silver;
+    border-bottom: solid 1px silver;
+    display: flex;
+  }
+
+  .callout.callout-style-default {
+    border-left: solid #acacac .3rem;
+    border-right: solid 1px silver;
+    border-top: solid 1px silver;
+    border-bottom: solid 1px silver;
+  }
+
+  .callout .callout-body-container {
+    flex-grow: 1;
+  }
+
+  .callout.callout-style-simple .callout-body {
+    font-size: 1rem;
+    font-weight: 400;
+  }
+
+  .callout.callout-style-default .callout-body {
+    font-size: 0.9rem;
+    font-weight: 400;
+  }
+
+  .callout.callout-titled.callout-style-simple .callout-body {
+    margin-top: 0.2em;
+  }
+
+  .callout:not(.callout-titled) .callout-body {
+      display: flex;
+  }
+
+  .callout:not(.no-icon).callout-titled.callout-style-simple .callout-content {
+    padding-left: 1.6em;
+  }
+
+  .callout.callout-titled .callout-header {
+    padding-top: 0.2em;
+    margin-bottom: -0.2em;
+  }
+
+  .callout.callout-titled .callout-title  p {
+    margin-top: 0.5em;
+    margin-bottom: 0.5em;
+  }
+    
+  .callout.callout-titled.callout-style-simple .callout-content  p {
+    margin-top: 0;
+  }
+
+  .callout.callout-titled.callout-style-default .callout-content  p {
+    margin-top: 0.7em;
+  }
+
+  .callout.callout-style-simple div.callout-title {
+    border-bottom: none;
+    font-size: .9rem;
+    font-weight: 600;
+    opacity: 75%;
+  }
+
+  .callout.callout-style-default  div.callout-title {
+    border-bottom: none;
+    font-weight: 600;
+    opacity: 85%;
+    font-size: 0.9rem;
+    padding-left: 0.5em;
+    padding-right: 0.5em;
+  }
+
+  .callout.callout-style-default div.callout-content {
+    padding-left: 0.5em;
+    padding-right: 0.5em;
+  }
+
+  .callout.callout-style-simple .callout-icon::before {
+    height: 1rem;
+    width: 1rem;
+    display: inline-block;
+    content: "";
+    background-repeat: no-repeat;
+    background-size: 1rem 1rem;
+  }
+
+  .callout.callout-style-default .callout-icon::before {
+    height: 0.9rem;
+    width: 0.9rem;
+    display: inline-block;
+    content: "";
+    background-repeat: no-repeat;
+    background-size: 0.9rem 0.9rem;
+  }
+
+  .callout-title {
+    display: flex
+  }
+    
+  .callout-icon::before {
+    margin-top: 1rem;
+    padding-right: .5rem;
+  }
+
+  .callout.no-icon::before {
+    display: none !important;
+  }
+
+  .callout.callout-titled .callout-body > .callout-content > :last-child {
+    padding-bottom: 0.5rem;
+    margin-bottom: 0;
+  }
+
+  .callout.callout-titled .callout-icon::before {
+    margin-top: .5rem;
+    padding-right: .5rem;
+  }
+
+  .callout:not(.callout-titled) .callout-icon::before {
+    margin-top: 1rem;
+    padding-right: .5rem;
+  }
+
+  /* Callout Types */
+
+  div.callout-note {
+    border-left-color: #4582ec !important;
+  }
+
+  div.callout-note .callout-icon::before {
+    background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAAEU0lEQVRYCcVXTWhcVRQ+586kSUMMxkyaElstCto2SIhitS5Ek8xUKV2poatCcVHtUlFQk8mbaaziwpWgglJwVaquitBOfhQXFlqlzSJpFSpIYyXNjBNiTCck7x2/8/LeNDOZxDuEkgOXe++553zfefee+/OYLOXFk3+1LLrRdiO81yNqZ6K9cG0P3MeFaMIQjXssE8Z1JzLO9ls20MBZX7oG8w9GxB0goaPrW5aNMp1yOZIa7Wv6o2ykpLtmAPs/vrG14Z+6d4jpbSKuhdcSyq9wGMPXjonwmESXrriLzFGOdDBLB8Y6MNYBu0dRokSygMA/mrun8MGFN3behm6VVAwg4WR3i6FvYK1T7MHo9BK7ydH+1uurECoouk5MPRyVSBrBHMYwVobG2aOXM07sWrn5qgB60rc6mcwIDJtQrnrEr44kmy+UO9r0u9O5/YbkS9juQckLed3DyW2XV/qWBBB3ptvI8EUY3I9p/67OW+g967TNr3Sotn3IuVlfMLVnsBwH4fsnebJvyGm5GeIUA3jljERmrv49SizPYuq+z7c2H/jlGC+Ghhupn/hcapqmcudB9jwJ/3jvnvu6vu5lVzF1fXyZuZZ7U8nRmVzytvT+H3kilYvH09mLWrQdwFSsFEsxFVs5fK7A0g8gMZjbif4ACpKbjv7gNGaD8bUrlk8x+KRflttr22JEMRUbTUwwDQScyzPgedQHZT0xnx7ujw2jfVfExwYHwOsDTjLdJ2ebmeQIlJ7neo41s/DrsL3kl+W2lWvAga0tR3zueGr6GL78M3ifH0rGXrBC2aAR8uYcIA5gwV8zIE8onoh8u0Fca/ciF7j1uOzEnqcIm59sEXoGc0+z6+H45V1CvAvHcD7THztu669cnp+L0okAeIc6zjbM/24LgGM1gZk7jnRu1aQWoU9sfUOuhrmtaPIO3YY1KLLWZaEO5TKUbMY5zx8W9UJ6elpLwKXbsaZ4EFl7B4bMtDv0iRipKoDQT2sNQI9b1utXFdYisi+wzZ/ri/1m7QfDgEuvgUUEIJPq3DhX/5DWNqIXDOweC2wvIR90Oq3lDpdMIgD2r0dXvGdsEW5H6x6HLRJYU7C69VefO1x8Gde1ZFSJLfWS1jbCnhtOPxmpfv2LXOA2Xk2tvnwKKPFuZ/oRmwBwqRQDcKNeVQkYcOjtWVBuM/JuYw5b6isojIkYxyYAFn5K7ZBF10fea52y8QltAg6jnMqNHFBmGkQ1j+U43HMi2xMar1Nv0zGsf1s8nUsmUtPOOrbFIR8bHFDMB5zL13Gmr/kGlCkUzedTzzmzsaJXhYawnA3UmARpiYj5ooJZiUoxFRtK3X6pgNPv+IZVPcnwbOl6f+aBaO1CNvPW9n9LmCp01nuSaTRF2YxHqZ8DYQT6WsXT+RD6eUztwYLZ8rM+rcPxamv1VQzFUkzFXvkiVrySGQgJNvXHJAxiU3/NwiC03rSf05VBaPtu/Z7/B8Yn/w7eguloAAAAAElFTkSuQmCC');
+  }
+
+  div.callout-note.callout-style-default .callout-title {
+    background-color: #dae6fb
+  }
+
+  div.callout-important {
+    border-left-color: #d9534f !important;
+  }
+
+  div.callout-important .callout-icon::before {
+    background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAAEKklEQVRYCcVXTWhcVRS+575MJym48A+hSRFr00ySRQhURRfd2HYjk2SSTokuBCkU2o0LoSKKraKIBTcuFCoidGFD08nkBzdREbpQ1EDNIv8qSGMFUboImMSZd4/f9zJv8ibJMC8xJQfO3HPPPef7zrvvvnvviIkpC9nsw0UttFunbUhpFzFtarSd6WJkStVMw5xyVqYTvkwfzuf/5FgtkVoB0729j1rjXwThS7Vio+Mo6DNnvLfahoZ+i/o32lULuJ3NNiz7q6+pyAUkJaFF6JwaM2lUJlV0MlnQn5aTRbEu0SEqHUa0A4AdiGuB1kFXRfVyg5d87+Dg4DL6m2TLAub60ilj7A1Ec4odSAc8X95sHh7+ZRPCFo6Fnp7HfU/fBng/hi10CjCnWnJjsxvDNxWw0NfV6Rv5GgP3I3jGWXumdTD/3cbEOP2ZbOZp69yniG3FQ9z1jD7bnBu9Fc2tKGC2q+uAJOQHBDRiZX1x36o7fWBs7J9ownbtO+n0/qWkvW7UPIfc37WgT6ZGR++EOJyeQDSb9UB+DZ1G6DdLDzyS+b/kBCYGsYgJbSQHuThGKRcw5xdeQf8YdNHsc6ePXrlSYMBuSIAFTGAtQo+VuALo4BX83N190NWZWbynBjhOHsmNfFWLeL6v+ynsA58zDvvAC8j5PkbOcXCMg2PZFk3q8MjI7WAG/Dp9AwP7jdGBOOQkAvlFUB+irtm16I1Zw9YBcpGTGXYmk3kQIC/Cds55l+iMI3jqhjAuaoe+am2Jw5GT3Nbz3CkE12NavmzN5+erJW7046n/CH1RO/RVa8lBLozXk9uqykkGAyRXLWlLv5jyp4RFsG5vGVzpDLnIjTWgnRy2Rr+tDKvRc7Y8AyZq10jj8DqXdnIRNtFZb+t/ZRtXcDiVnzpqx8mPcDWxgARUqx0W1QB9MeUZiNrV4qP+Ehc+BpNgATsTX8ozYKL2NtFYAHc84fG7ndxUPr+AR/iQSns7uSUufAymwDOb2+NjK27lEFocm/EE2WpyIy/Hi66MWuMKJn8RvxIcj87IM5Vh9663ziW36kR0HNenXuxmfaD8JC7tfKbrhFr7LiZCrMjrzTeGx+PmkosrkNzW94ObzwocJ7A1HokLolY+AvkTiD/q1H0cN48c5EL8Crkttsa/AXQVDmutfyku0E7jShx49XqV3MFK8IryDhYVbj7Sj2P2eBxwcXoe8T8idsKKPRcnZw1b+slFTubwUwhktrfnAt7J++jwQtLZcm3sr9LQrjRzz6cfMv9aLvgmnAGvpoaGLxM4mAEaLV7iAzQ3oU0IvD5x9ix3yF2RAAuYAOO2f7PEFWCXZ4C9Pb2UsgDeVnFSpbFK7/IWu7TPTvBqzbGdCHOJQSxiEjt6IyZmxQyEJHv6xyQsYk//moVFsN2zP6fRImjfq7/n/wFDguUQFNEwugAAAABJRU5ErkJggg==');
+  }
+
+  div.callout-important.callout-style-default .callout-title {
+    background-color: #f7dddc
+  }
+
+  div.callout-warning {
+    border-left-color: #f0ad4e !important;
+  }
+
+  div.callout-warning .callout-icon::before {
+    background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAAETklEQVRYCeVWW2gcVRg+58yaTUnizqbipZeX4uWhBEniBaoUX1Ioze52t7sRq6APio9V9MEaoWlVsFasRq0gltaAPuxms8lu0gcviE/FFOstVbSIxgcv6SU7EZqmdc7v9+9mJtNks51NTUH84ed889/PP+cmxP+d5FIbMJmNbpREu4WUkiTtCicKny0l1pIKmBzovF2S+hIJHX8iEu3hZJ5lNZGqyRrGSIQpq15AzF28jgpeY6yk6GVdrfFqdrD6Iw+QlB8g0YS2g7dyQmXM/IDhBhT0UCiRf59lfqmmDvzRt6kByV/m4JjtzuaujMUM2c5Z2d6JdKrRb3K2q6mA+oYVz8JnDdKPmmNthzkAk/lN63sYPgevrguc72aZX/L9C6x09GYyxBgCX4NlvyGUHOKELlm5rXeR1kchuChJt4SSwyddZRXgvwMGvYo4QSlk3/zkHD8UHxwVJA6zjZZqP8v8kK8OWLnIZtLyCAJagYC4rTGW/9Pqj92N/c+LUaAj27movwbi19tk/whRCIE7Q9vyI6yvRpftAKVTdUjOW40X3h5OXsKCdmFcx0xlLJoSuQngnrJe7Kcjm4OMq9FlC7CMmScQANuNvjfP3PjGXDBaUQmbp296S5L4DrpbrHN1T87ZVEZVCzg1FF0Ft+dKrlLukI+/c9ENo+TvlTDbYFvuKPtQ9+l052rXrgKoWkDAFnvh0wTOmYn8R5f4k/jN/fZiCM1tQx9jQQ4ANhqG4hiL0qIFTGViG9DKB7GYzgubnpofgYRwO+DFjh0Zin2m4b/97EDkXkc+f6xYAPX0KK2I/7fUQuwzuwo/L3AkcjugPNixC8cHf0FyPjWlItmLxWw4Ou9YsQCr5fijMGoD/zpdRy95HRysyXA74MWOnscpO4j2y3HAVisw85hX5+AFBRSHt4ShfLFkIMXTqyKFc46xdzQM6XbAi702a7sy04J0+feReMFKp5q9esYLCqAZYw/k14E/xcLLsFElaornTuJB0svMuJINy8xkIYuL+xPAlWRceH6+HX7THJ0djLUom46zREu7tTkxwmf/FdOZ/sh6Q8qvEAiHpm4PJ4a/doJe0gH1t+aHRgCzOvBvJedEK5OFE5jpm4AGP2a8Dxe3gGJ/pAutug9Gp6he92CsSsWBaEcxGx0FHytmIpuqGkOpldqNYQK8cSoXvd+xLxXADw0kf6UkJNFtdo5MOgaLjiQOQHcn+A6h5NuL2s0qsC2LOM75PcF3yr5STuBSAcGG+meA14K/CI21HcS4LBT6tv0QAh8Dr5l93AhZzG5ZJ4VxAqdZUEl9z7WJ4aN+svMvwHHL21UKTd1mqvChH7/Za5xzXBBKrUcB0TQ+Ulgkfbi/H/YT5EptrGzsEK7tR1B7ln9BBwckYfMiuSqklSznIuoIIOM42MQO+QnduCoFCI0bpkzjCjddHPN/F+2Yu+sd9bKNpVwHhbS3LluK/0zgfwD0xYI5dXuzlQAAAABJRU5ErkJggg==');
+  }
+
+  div.callout-warning.callout-style-default .callout-title {
+    background-color: #fcefdc
+  }
+
+  div.callout-tip {
+    border-left-color: #02b875 !important;
+  }
+
+  div.callout-tip .callout-icon::before {
+    background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAADr0lEQVRYCe1XTWgTQRj9ZjZV8a9SPIkKgj8I1bMHsUWrqYLVg4Ue6v9BwZOxSYsIerFao7UiUryIqJcqgtpimhbBXoSCVxUFe9CTiogUrUp2Pt+3aUI2u5vdNh4dmMzOzHvvezuz8xNFM0mjnbXaNu1MvFWRXkXEyE6aYOYJpdW4IXuA4r0fo8qqSMDBU0v1HJUgVieAXxzCsdE/YJTdFcVIZQNMyhruOMJKXYFoLfIfIvVIMWdsrd+Rpd86ZmyzzjJmLStqRn0v8lzkb4rVIXvnpScOJuAn2ACC65FkPzEdEy4TPWRLJ2h7z4cArXzzaOdKlbOvKKX25Wl00jSnrwVxAg3o4dRxhO13RBSdNvH0xSARv3adTXbBdTf64IWO2vH0LT+cv4GR1DJt+DUItaQogeBX/chhbTBxEiZ6gftlDNXTrvT7co4ub5A6gp9HIcHvzTa46OS5fBeP87Qm0fQkr4FsYgVQ7Qg+ZayaDg9jhg1GkWj8RG6lkeSacrrHgDaxdoBiZPg+NXV/KifMuB6//JmYH4CntVEHy/keA6x4h4CU5oFy8GzrBS18cLJMXcljAKB6INjWsRcuZBWVaS3GDrqB7rdapVIeA+isQ57Eev9eCqzqOa81CY05VLd6SamW2wA2H3SiTbnbSxmzfp7WtKZkqy4mdyAlGx7ennghYf8voqp9cLSgKdqNfa6RdRsAAkPwRuJZNbpByn+RrJi1RXTwdi8RQF6ymDwGMAtZ6TVE+4uoKh+MYkcLsT0Hk8eAienbiGdjJHZTpmNjlbFJNKDVAp2fJlYju6IreQxQ08UJDNYdoLSl6AadO+fFuCQqVMB1NJwPm69T04Wv5WhfcWyfXQB+wXRs1pt+nCknRa0LVzSA/2B+a9+zQJadb7IyyV24YAxKp2Jqs3emZTuNnKxsah+uabKbMk7CbTgJx/zIgQYErIeTKRQ9yD9wxVof5YolPHqaWo7TD6tJlh7jQnK5z2n3+fGdggIOx2kaa2YI9QWarc5Ce1ipNWMKeSG4DysFF52KBmTNMmn5HqCFkwy34rDg05gDwgH3bBi+sgFhN/e8QvRn8kbamCOhgrZ9GJhFDgfcMHzFb6BAtjKpFhzTjwv1KCVuxHvCbsSiEz4CANnj84cwHdFXAbAOJ4LTSAawGWFn5tDhLMYz6nWeU2wJfIhmIJBefcd/A5FWQWGgrWzyORZ3Q6HuV+Jf0Bj+BTX69fm1zWgK7By1YTXchFDORywnfQ7GpzOo6S+qECrsx2ifVQAAAABJRU5ErkJggg==');
+  }
+
+  div.callout-tip.callout-style-default .callout-title {
+    background-color: #ccf1e3
+  }
+
+  div.callout-caution {
+    border-left-color: #fd7e14 !important;
+  }
+
+  div.callout-caution .callout-icon::before {
+    background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAACV0lEQVRYCdVWzWoUQRCuqp2ICBLJXgITZL1EfQDBW/bkzUMUD7klD+ATSHBEfAIfQO+iXsWDxJsHL96EHAwhgzlkg8nBg25XWb0zIb0zs9muYYWkoKeru+vn664fBqElyZNuyh167NXJ8Ut8McjbmEraKHkd7uAnAFku+VWdb3reSmRV8PKSLfZ0Gjn3a6Xlcq9YGb6tADjn+lUfTXtVmaZ1KwBIvFI11rRXlWlatwIAAv2asaa9mlB9wwygiDX26qaw1yYPzFXg2N1GgG0FMF8Oj+VIx7E/03lHx8UhvYyNZLN7BwSPgekXXLribw7w5/c8EF+DBK5idvDVYtEEwMeYefjjLAdEyQ3M9nfOkgnPTEkYU+sxMq0BxNR6jExrAI31H1rzvLEfRIdgcv1XEdj6QTQAS2wtstEALLG1yEZ3QhH6oDX7ExBSFEkFINXH98NTrme5IOaaA7kIfiu2L8A3qhH9zRbukdCqdsA98TdElyeMe5BI8Rs2xHRIsoTSSVFfCFCWGPn9XHb4cdobRIWABNf0add9jakDjQJpJ1bTXOJXnnRXHRf+dNL1ZV1MBRCXhMbaHqGI1JkKIL7+i8uffuP6wVQAzO7+qVEbF6NbS0LJureYcWXUUhH66nLR5rYmva+2tjRFtojkM2aD76HEGAD3tPtKM309FJg5j/K682ywcWJ3PASCcycH/22u+Bh7Aa0ehM2Fu4z0SAE81HF9RkB21c5bEn4Dzw+/qNOyXr3DCTQDMBOdhi4nAgiFDGCinIa2owCEChUwD8qzd03PG+qdW/4fDzjUMcE1ZpIAAAAASUVORK5CYII=');
+  }
+
+  div.callout-caution.callout-style-default .callout-title {
+    background-color: #ffe5d0
+  }
+
+  </style>
+  <style type="text/css">
+    .reveal div.sourceCode {
+      margin: 0;
+      overflow: auto;
+    }
+    .reveal div.hanging-indent {
+      margin-left: 1em;
+      text-indent: -1em;
+    }
+    .reveal .slide:not(.center) {
+      height: 100%;
+    }
+    .reveal .slide.scrollable {
+      overflow-y: auto;
+    }
+    .reveal .footnotes {
+      height: 100%;
+      overflow-y: auto;
+    }
+    .reveal .slide .absolute {
+      position: absolute;
+      display: block;
+    }
+    .reveal .footnotes ol {
+      counter-reset: ol;
+      list-style-type: none; 
+      margin-left: 0;
+    }
+    .reveal .footnotes ol li:before {
+      counter-increment: ol;
+      content: counter(ol) ". "; 
+    }
+    .reveal .footnotes ol li > p:first-child {
+      display: inline-block;
+    }
+    .reveal .slide ul,
+    .reveal .slide ol {
+      margin-bottom: 0.5em;
+    }
+    .reveal .slide ul li,
+    .reveal .slide ol li {
+      margin-top: 0.4em;
+      margin-bottom: 0.2em;
+    }
+    .reveal .slide ul[role="tablist"] li {
+      margin-bottom: 0;
+    }
+    .reveal .slide ul li > *:first-child,
+    .reveal .slide ol li > *:first-child {
+      margin-block-start: 0;
+    }
+    .reveal .slide ul li > *:last-child,
+    .reveal .slide ol li > *:last-child {
+      margin-block-end: 0;
+    }
+    .reveal .slide .columns:nth-child(3) {
+      margin-block-start: 0.8em;
+    }
+    .reveal blockquote {
+      box-shadow: none;
+    }
+    .reveal .tippy-content>* {
+      margin-top: 0.2em;
+      margin-bottom: 0.7em;
+    }
+    .reveal .tippy-content>*:last-child {
+      margin-bottom: 0.2em;
+    }
+    .reveal .slide > img.stretch.quarto-figure-center,
+    .reveal .slide > img.r-stretch.quarto-figure-center {
+      display: block;
+      margin-left: auto;
+      margin-right: auto; 
+    }
+    .reveal .slide > img.stretch.quarto-figure-left,
+    .reveal .slide > img.r-stretch.quarto-figure-left  {
+      display: block;
+      margin-left: 0;
+      margin-right: auto; 
+    }
+    .reveal .slide > img.stretch.quarto-figure-right,
+    .reveal .slide > img.r-stretch.quarto-figure-right  {
+      display: block;
+      margin-left: auto;
+      margin-right: 0; 
+    }
+  </style>
+  <script src="20d_InteractionsInModels_files/libs/kePrint-0.0.1/kePrint.js"></script>
+  <link href="20d_InteractionsInModels_files/libs/lightable-0.0.1/lightable.css" rel="stylesheet">
+  <script src="20d_InteractionsInModels_files/libs/htmlwidgets-1.6.4/htmlwidgets.js"></script>
+  <script src="20d_InteractionsInModels_files/libs/plotly-binding-4.11.0/plotly.js"></script>
+  <script src="20d_InteractionsInModels_files/libs/typedarray-0.1/typedarray.min.js"></script>
+  <script src="20d_InteractionsInModels_files/libs/jquery-3.5.1/jquery.min.js"></script>
+  <link href="20d_InteractionsInModels_files/libs/crosstalk-1.2.2/css/crosstalk.min.css" rel="stylesheet">
+  <script src="20d_InteractionsInModels_files/libs/crosstalk-1.2.2/js/crosstalk.min.js"></script>
+  <link href="20d_InteractionsInModels_files/libs/plotly-htmlwidgets-css-2.11.1/plotly-htmlwidgets.css" rel="stylesheet">
+  <script src="20d_InteractionsInModels_files/libs/plotly-main-2.11.1/plotly-latest.min.js"></script>
+</head>
+<body class="quarto-light">
+  <div class="reveal">
+    <div class="slides">
+
+<section id="title-slide" class="quarto-title-block center">
+  <h1 class="title">Higher-Order Terms: Hypothesizing and Implementing Interactions</h1>
+
+<div class="quarto-title-authors">
+<div class="quarto-title-author">
+<div class="quarto-title-author-name">
+Dr.&nbsp;Gilbert 
+</div>
+</div>
+</div>
+
+  <p class="date">December 15, 2026</p>
+</section>
+<section class="slide level2">
+
+<div class="cell">
+<style type="text/css">
+code.sourceCode {
+  font-size: 1.3em;
+  /* or try font-size: xx-large; */
+}
+
+a {
+  color: purple;
+}
+
+a:link {
+  color: purple;
+}
+
+a:visited {
+  color: purple;
+}
+</style>
+</div>
+</section>
+<section id="the-highlights" class="slide level2">
+<h2>The Highlights</h2>
+<div style="font-size:18pt">
+<ul>
+<li class="fragment">What if the association between a predictor and the response <em>depends on another predictor</em>?</li>
+</ul>
+<div class="columns">
+<div class="column" style="width:50%;">
+<ul>
+<li class="fragment"><p>The Statistical Learning Setting</p>
+<ul>
+<li class="fragment">What is an interaction, and why might we <em>hypothesize</em> one?</li>
+<li class="fragment">What are the three types of two-way interactions, and what does each allow for?</li>
+<li class="fragment">How do we implement an interaction with <code>step_interact()</code>?</li>
+<li class="fragment">Why do the lower-order terms have to stay?</li>
+<li class="fragment">How do we test a whole set of interaction terms at once?</li>
+<li class="fragment">Why shouldn’t we go fishing for interactions?</li>
+</ul></li>
+</ul>
+</div><div class="column" style="width:50%;">
+<ul>
+<li class="fragment"><p>The Machine Learning Setting</p>
+<ul>
+<li class="fragment">Does the cost of a mile of distance depend on <em>where</em> (and <em>when</em>) the call happens?</li>
+<li class="fragment">How do we build recipes with several candidate interactions?</li>
+<li class="fragment">Which interactions improve predictions on the validation data – and by how much?</li>
+<li class="fragment">Where does an interaction help the model?</li>
+</ul></li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+<section id="statistical-learning-reminders" class="slide level2">
+<h2>Statistical Learning Reminders</h2>
+<div style="font-size:18pt">
+<div class="fragment">
+<p>We’ve defined the statistical learning setting to be one where we come to our modeling scenarios with a pre-determined model form and our primary goal is <em>inference</em> (interpretation).</p>
+</div>
+<div class="fragment">
+<p><strong>The Data:</strong> We’re back with the Palmer penguins – body measurements for three species of penguin observed near Palmer Station, Antarctica. A handful of penguins are missing measurements, so we’re working with the 333 penguins for which we have everything.</p>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="cell-output-display">
+<table class="table table-hover table-striped caption-top" data-quarto-postprocess="true" style="font-size: 16px; margin-left: auto; margin-right: auto;">
+<thead>
+<tr class="header">
+<th style="text-align: right;" data-quarto-table-cell-role="th">body_mass_g</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">flipper_length_mm</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">bill_length_mm</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">bill_depth_mm</th>
+<th style="text-align: left;" data-quarto-table-cell-role="th">species</th>
+<th style="text-align: left;" data-quarto-table-cell-role="th">sex</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">3750</td>
+<td style="text-align: right;">181</td>
+<td style="text-align: right;">39.1</td>
+<td style="text-align: right;">18.7</td>
+<td style="text-align: left;">Adelie</td>
+<td style="text-align: left;">male</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">3800</td>
+<td style="text-align: right;">186</td>
+<td style="text-align: right;">39.5</td>
+<td style="text-align: right;">17.4</td>
+<td style="text-align: left;">Adelie</td>
+<td style="text-align: left;">female</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">3250</td>
+<td style="text-align: right;">195</td>
+<td style="text-align: right;">40.3</td>
+<td style="text-align: right;">18.0</td>
+<td style="text-align: left;">Adelie</td>
+<td style="text-align: left;">female</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">3450</td>
+<td style="text-align: right;">193</td>
+<td style="text-align: right;">36.7</td>
+<td style="text-align: right;">19.3</td>
+<td style="text-align: left;">Adelie</td>
+<td style="text-align: left;">female</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">3650</td>
+<td style="text-align: right;">190</td>
+<td style="text-align: right;">39.3</td>
+<td style="text-align: right;">20.6</td>
+<td style="text-align: left;">Adelie</td>
+<td style="text-align: left;">male</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">3625</td>
+<td style="text-align: right;">181</td>
+<td style="text-align: right;">38.9</td>
+<td style="text-align: right;">17.8</td>
+<td style="text-align: left;">Adelie</td>
+<td style="text-align: left;">female</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+</div>
+<div class="fragment">
+<p><strong>Objective:</strong> Today is about <em>hypothesizing</em> and <em>implementing</em> interactions. We’ll decide which interactions are worth proposing, build them into models, fit them, plot them, and test them. We will <em>not</em> interpret the coefficients today – interpretation gets its own discussion next time. Since this is the statistical learning setting, we use all 333 penguins.</p>
+</div>
+<div class="fragment">
+<p><strong>Repeated Testing Disclaimer:</strong> As one more reminder, we’re using the <code>penguins</code> data each day for convenience. In reality, we’d propose a single model structure for any single study and corresponding data set – otherwise, we’re <a href="https://www.npr.org/sections/thesalt/2018/09/26/651849441/cornell-food-researchers-downfall-raises-larger-questions-for-science"><em>p-hacking</em> and engaging in unethical analyses</a>.</p>
+</div>
+</div>
+</section>
+<section id="motivation" class="slide level2">
+<h2>Motivation</h2>
+<div style="font-size:16pt">
+<div class="fragment">
+<p>Here is a model for body mass using flipper length and species – one we’ve fit before:</p>
+</div>
+<div class="fragment">
+<div class="columns">
+<div class="column" style="width:15%;">
+
+</div><div class="column" style="width:70%;">
+<div class="cell" data-layout-align="center">
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure>
+<p><img data-src="20d_InteractionsInModels_files/figure-revealjs/unnamed-chunk-4-1.png" class="quarto-figure quarto-figure-center" width="960"></p>
+</figure>
+</div>
+</div>
+</div>
+</div><div class="column" style="width:15%;">
+
+</div>
+</div>
+</div>
+<div class="fragment">
+<div class="columns">
+<div class="column" style="width:15%;">
+
+</div><div class="column" style="width:70%;">
+<div class="cell" data-layout-align="center">
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure>
+<p><img data-src="20d_InteractionsInModels_files/figure-revealjs/unnamed-chunk-5-1.png" class="quarto-figure quarto-figure-center" width="960"></p>
+</figure>
+</div>
+</div>
+</div>
+</div><div class="column" style="width:15%;">
+
+</div>
+</div>
+</div>
+</div>
+</section>
+<section id="motivation-1" class="slide level2">
+<h2>Motivation</h2>
+<div style="font-size:17pt">
+<div class="fragment">
+<p>In our first discussion on higher-order terms, we saw how to use polynomial terms in regression models.</p>
+<ul>
+<li class="fragment">We use polynomial terms when the expected change in the response due to a change in a predictor changes depending on the “current” value of <em>that same predictor</em></li>
+<li class="fragment">That is, the expected change in the response is <em>not constant</em></li>
+<li class="fragment">With polynomial terms, we allow for associations to <em>bend</em> or <em>curve</em>.</li>
+</ul>
+</div>
+<div class="fragment">
+<p>There is another way for an association between a predictor and the response to be non-constant…</p>
+</div>
+<div class="fragment">
+<blockquote>
+<p>What if the effect of a change in one predictor on the response depends on the value of a <em>different</em> predictor, as we’ve come to suspect with flipper length, species, and body mass on the previous slide?</p>
+</blockquote>
+</div>
+<div class="fragment">
+<p>We can handle this scenario using <em>interactions</em>.</p>
+</div>
+</div>
+</section>
+<section id="types-of-interactions" class="slide level2">
+<h2>Types of Interactions</h2>
+<div style="font-size:17pt">
+<div class="fragment">
+<p>There are three main types of <em>two-way interactions</em>. Each one allows our model to do something different:</p>
+</div>
+<ul>
+<li class="fragment"><strong>Categorical-Categorical:</strong> An interaction between two categorical variables. <em>Allows</em> a unique intercept for each combination of levels</li>
+<li class="fragment"><strong>Categorical-Numerical:</strong> An interaction between a categorical variable and a numerical variable. <em>Allows</em> a unique slope (or curve) for each level of the categorical variable</li>
+<li class="fragment"><strong>Numerical-Numerical:</strong> An interaction between two numerical variables. <em>Allows</em> the slope in the direction of one variable to change with the value of the other</li>
+</ul>
+<div class="fragment">
+<p>Today we’ll see how to <em>hypothesize</em> and <em>implement</em> each type. Next time, we’ll learn how to <em>interpret</em> models that include them.</p>
+</div>
+</div>
+</section>
+<section id="why-hypothesize-an-interaction" class="slide level2">
+<h2>Why Hypothesize an Interaction?</h2>
+<div style="font-size:16pt">
+<div class="fragment">
+<p>An interaction is a <em>claim</em>: the association between one predictor and the response depends on the value of another predictor. Like any other claim in the statistical learning setting, it should come from <em>subject-matter knowledge</em>, and it should come <strong>before</strong> we look at the data or fit a model.</p>
+</div>
+<div class="fragment">
+<p><strong>In the penguins data</strong>, we might hypothesize that:</p>
+<ul>
+<li class="fragment">Penguins of different species have different body proportions, so a millimeter of flipper may not “translate” into the same number of grams for each species (<em>categorical-numerical</em>)</li>
+<li class="fragment">The difference in body mass between male and female penguins might be larger for some species than for others (<em>categorical-categorical</em>)</li>
+<li class="fragment">Bill length and bill depth describe the size of the same structure, so their <em>joint</em> effect may not be a simple sum (<em>numerical-numerical</em>)</li>
+</ul>
+</div>
+<div class="fragment">
+<p><strong>Why not have everything interact?</strong> The number of possible two-way interactions grows <em>very</em> quickly with the number of predictors:</p>
+<div class="cell">
+<div class="cell-output-display">
+<table class="table table-hover table-striped caption-top" data-quarto-postprocess="true" style="font-size: 16px; width: auto !important; margin-left: auto; margin-right: auto;">
+<thead>
+<tr class="header">
+<th style="text-align: right;" data-quarto-table-cell-role="th">Number of Predictors</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Possible Two-Way Interactions</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">45</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">190</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">1225</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+</div>
+<div class="fragment">
+<p>If we tested all 45 possible interactions among ten predictors at the <span class="math inline">\(\alpha = 0.05\)</span> level, we’d expect about 2.2 of them to look “significant” by chance alone – even if none were real.</p>
+</div>
+</div>
+</section>
+<section id="a-rule-about-lower-order-terms" class="slide level2">
+<h2>A Rule About Lower-Order Terms</h2>
+<div style="font-size:17pt">
+<div class="fragment">
+<p>As with polynomial terms, interactions are <em>higher-order</em> terms. If an interaction stays in the model, <strong>so do its component terms</strong> – regardless of whether those component terms are statistically significant on their own.</p>
+</div>
+<div class="fragment">
+<p><strong>Why?</strong> Dropping a component term quietly makes a strong assumption. Suppose we keep <code>species</code><span class="math inline">\(\cdot\)</span><code>flipper_length_mm</code> but drop the <code>species</code> terms. Then we’ve claimed that all three species’ lines pass through the <em>same point</em> when flipper length is <span class="math inline">\(0\)</span>mm – a flipper length that no penguin has.</p>
+</div>
+<div class="fragment">
+<p><strong>Term-based assessments</strong> still happen, but a categorical variable with several levels brings <em>several</em> interaction terms along with it. We evaluate those terms <em>together</em>, with a nested model test, and then keep or drop them as a set.</p>
+</div>
+</div>
+</section>
+<section id="categorical-numerical-interactions-the-hypothesis" class="slide level2">
+<h2>Categorical-Numerical Interactions: The Hypothesis</h2>
+<div style="font-size:16pt">
+<div class="fragment">
+<p><strong>Our question:</strong> Does the association between flipper length and body mass change based on the species of penguin?</p>
+</div>
+<div class="fragment">
+<p>We investigate by constructing and analysing a model that includes an interaction between <code>species</code> and flipper length. Compare the model forms below:</p>
+</div>
+<div class="fragment">
+<p><strong>Model with Flipper Length and Species Independently:</strong></p>
+<p><span class="math display">\[\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{flipper length}\right) + \beta_2\cdot\left(\text{speciesChinstrap}\right) + \beta_3\cdot\left(\text{speciesGentoo}\right)\]</span></p>
+</div>
+<div class="fragment">
+<p><strong>Model with Interaction Between Flipper Length and Species:</strong></p>
+<p><span class="math display">\[\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &amp;\beta_1\cdot\left(\text{flipper length}\right) + \beta_2\cdot\left(\text{speciesChinstrap}\right) + \beta_3\cdot\left(\text{speciesGentoo}\right) + \\
+&amp;\beta_4\cdot\left(\text{flipper length}\right)\left(\text{speciesChinstrap}\right) +\\
+&amp;\beta_5\cdot\left(\text{flipper length}\right)\left(\text{speciesGentoo}\right)
+\end{align}}\]</span></p>
+</div>
+<div class="fragment">
+<p>The interaction adds one new term for each of the <em>non-baseline</em> levels of <code>species</code>.</p>
+</div>
+</div>
+</section>
+<section id="implementing-the-interaction" class="slide level2">
+<h2>Implementing the Interaction</h2>
+<div style="font-size:15pt">
+<div class="fragment">
+<p>In <code>{tidymodels}</code>, we use <code>step_interact()</code> as part of our <em>recipe</em> to create an interaction. Because an interaction is built from the <em>dummy variables</em> for a categorical predictor, <code>step_interact()</code> comes <strong>after</strong> <code>step_dummy()</code>:</p>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="sourceCode cell-code" id="cb1" data-code-line-numbers="|7-10|9-10|10|"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href=""></a>fl_main_fit <span class="ot">&lt;-</span> <span class="fu">workflow</span>() <span class="sc">|&gt;</span></span>
+<span id="cb1-2"><a href=""></a>  <span class="fu">add_model</span>(lr_spec) <span class="sc">|&gt;</span></span>
+<span id="cb1-3"><a href=""></a>  <span class="fu">add_recipe</span>(<span class="fu">recipe</span>(body_mass_g <span class="sc">~</span> flipper_length_mm <span class="sc">+</span> species, <span class="at">data =</span> penguins) <span class="sc">|&gt;</span></span>
+<span id="cb1-4"><a href=""></a>               <span class="fu">step_dummy</span>(species)) <span class="sc">|&gt;</span></span>
+<span id="cb1-5"><a href=""></a>  <span class="fu">fit</span>(penguins)</span>
+<span id="cb1-6"><a href=""></a></span>
+<span id="cb1-7"><a href=""></a>fl_int_rec <span class="ot">&lt;-</span> <span class="fu">recipe</span>(body_mass_g <span class="sc">~</span> flipper_length_mm <span class="sc">+</span> species,</span>
+<span id="cb1-8"><a href=""></a>                     <span class="at">data =</span> penguins) <span class="sc">|&gt;</span></span>
+<span id="cb1-9"><a href=""></a>  <span class="fu">step_dummy</span>(species) <span class="sc">|&gt;</span></span>
+<span id="cb1-10"><a href=""></a>  <span class="fu">step_interact</span>(<span class="sc">~</span> <span class="fu">starts_with</span>(<span class="st">"species"</span>)<span class="sc">:</span>flipper_length_mm)</span>
+<span id="cb1-11"><a href=""></a></span>
+<span id="cb1-12"><a href=""></a>fl_int_wf <span class="ot">&lt;-</span> <span class="fu">workflow</span>() <span class="sc">|&gt;</span></span>
+<span id="cb1-13"><a href=""></a>  <span class="fu">add_model</span>(lr_spec) <span class="sc">|&gt;</span></span>
+<span id="cb1-14"><a href=""></a>  <span class="fu">add_recipe</span>(fl_int_rec)</span>
+<span id="cb1-15"><a href=""></a></span>
+<span id="cb1-16"><a href=""></a>fl_int_fit <span class="ot">&lt;-</span> fl_int_wf <span class="sc">|&gt;</span></span>
+<span id="cb1-17"><a href=""></a>  <span class="fu">fit</span>(penguins)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+</div>
+<div class="fragment">
+<p>The tilde <code>~</code> starts the interaction formula, and the colon <code>:</code> joins the two interacting variables. The helper <code>starts_with("species")</code> selects <em>every</em> dummy column that begins with <code>species</code> – so we don’t have to name each one.</p>
+</div>
+</div>
+</section>
+<section id="the-fitted-model" class="slide level2">
+<h2>The Fitted Model</h2>
+<div style="font-size:15pt">
+<div class="fragment">
+<div class="cell">
+<div class="cell-output-display">
+<table class="table table-hover table-striped caption-top" data-quarto-postprocess="true" style="font-size: 16px; margin-left: auto; margin-right: auto;">
+<thead>
+<tr class="header">
+<th style="text-align: left;" data-quarto-table-cell-role="th">term</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">estimate</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">std.error</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">statistic</th>
+<th style="text-align: left;" data-quarto-table-cell-role="th">p.value</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">conf.low</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">conf.high</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">(Intercept)</td>
+<td style="text-align: right;">-2508.088</td>
+<td style="text-align: right;">892.413</td>
+<td style="text-align: right;">-2.810</td>
+<td style="text-align: left;">0.005</td>
+<td style="text-align: right;">-4263.682</td>
+<td style="text-align: right;">-752.493</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">flipper_length_mm</td>
+<td style="text-align: right;">32.689</td>
+<td style="text-align: right;">4.692</td>
+<td style="text-align: right;">6.967</td>
+<td style="text-align: left;">&lt; 0.001</td>
+<td style="text-align: right;">23.459</td>
+<td style="text-align: right;">41.918</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">species_Chinstrap</td>
+<td style="text-align: right;">-529.108</td>
+<td style="text-align: right;">1525.110</td>
+<td style="text-align: right;">-0.347</td>
+<td style="text-align: left;">0.729</td>
+<td style="text-align: right;">-3529.372</td>
+<td style="text-align: right;">2471.156</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">species_Gentoo</td>
+<td style="text-align: right;">-4166.117</td>
+<td style="text-align: right;">1431.581</td>
+<td style="text-align: right;">-2.910</td>
+<td style="text-align: left;">0.004</td>
+<td style="text-align: right;">-6982.388</td>
+<td style="text-align: right;">-1349.845</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">species_Chinstrap_x_flipper_length_mm</td>
+<td style="text-align: right;">1.884</td>
+<td style="text-align: right;">7.864</td>
+<td style="text-align: right;">0.240</td>
+<td style="text-align: left;">0.811</td>
+<td style="text-align: right;">-13.586</td>
+<td style="text-align: right;">17.355</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">species_Gentoo_x_flipper_length_mm</td>
+<td style="text-align: right;">21.477</td>
+<td style="text-align: right;">6.967</td>
+<td style="text-align: right;">3.083</td>
+<td style="text-align: left;">0.002</td>
+<td style="text-align: right;">7.771</td>
+<td style="text-align: right;">35.182</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+</div>
+<div class="fragment">
+<p>Compared to the model without an interaction, our model needed 2 additional <span class="math inline">\(\beta\)</span>-coefficients – one for each non-baseline species.</p>
+</div>
+<div class="fragment">
+<p>We won’t interpret these coefficients today. For now, we want to see what the interaction <em>allows</em> our model to do.</p>
+</div>
+</div>
+</section>
+<section id="what-the-interaction-allows" class="slide level2">
+<h2>What the Interaction Allows</h2>
+<div style="font-size:15pt">
+<div class="fragment">
+<div class="columns">
+<div class="column" style="width:15%;">
+
+</div><div class="column" style="width:70%;">
+<div class="cell" data-layout-align="center">
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure>
+<p><img data-src="20d_InteractionsInModels_files/figure-revealjs/unnamed-chunk-10-1.png" class="quarto-figure quarto-figure-center" width="960"></p>
+</figure>
+</div>
+</div>
+</div>
+</div><div class="column" style="width:15%;">
+
+</div>
+</div>
+</div>
+<div class="fragment">
+<p>We still have three lines – one for each species – but they are <strong>no longer parallel</strong>. The interaction gave each species its own <em>slope</em>.</p>
+</div>
+</div>
+</section>
+<section id="is-the-interaction-worth-keeping-test-the-terms-together" class="slide level2">
+<h2>Is the Interaction Worth Keeping? Test the Terms Together</h2>
+<div style="font-size:15pt">
+<div class="fragment">
+<p>The interaction is represented by <em>two</em> coefficients, so no single <span class="math inline">\(t\)</span>-test answers “do the slopes differ across species?” That’s a job for a nested model test:</p>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="sourceCode cell-code" id="cb2"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href=""></a><span class="fu">anova</span>(<span class="fu">extract_fit_engine</span>(fl_main_fit), <span class="fu">extract_fit_engine</span>(fl_int_fit)) <span class="sc">|&gt;</span></span>
+<span id="cb2-2"><a href=""></a>  <span class="fu">tidy</span>() <span class="sc">|&gt;</span></span>
+<span id="cb2-3"><a href=""></a>  <span class="fu">mutate</span>(<span class="at">p.value =</span> <span class="fu">fmt_p</span>(p.value)) <span class="sc">|&gt;</span></span>
+<span id="cb2-4"><a href=""></a>  <span class="fu">kable</span>(<span class="at">digits =</span> <span class="dv">2</span>) <span class="sc">|&gt;</span></span>
+<span id="cb2-5"><a href=""></a>  <span class="fu">kable_styling</span>(<span class="at">font_size =</span> <span class="dv">16</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<table class="table table-hover table-striped caption-top" data-quarto-postprocess="true" style="font-size: 16px; margin-left: auto; margin-right: auto;">
+<thead>
+<tr class="header">
+<th style="text-align: left;" data-quarto-table-cell-role="th">term</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">df.residual</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">rss</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">df</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">sumsq</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">statistic</th>
+<th style="text-align: left;" data-quarto-table-cell-role="th">p.value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">..y ~ flipper_length_mm + species_Chinstrap + species_Gentoo</td>
+<td style="text-align: right;">329</td>
+<td style="text-align: right;">45843144</td>
+<td style="text-align: right;">--</td>
+<td style="text-align: right;">--</td>
+<td style="text-align: right;">--</td>
+<td style="text-align: left;">--</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">..y ~ flipper_length_mm + species_Chinstrap + species_Gentoo + species_Chinstrap_x_flipper_length_mm + species_Gentoo_x_flipper_length_mm</td>
+<td style="text-align: right;">327</td>
+<td style="text-align: right;">44391669</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1451475</td>
+<td style="text-align: right;">5.35</td>
+<td style="text-align: left;">0.005</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+</div>
+<div class="fragment">
+<p>The test has two extra terms (see <code>df</code>), and its <span class="math inline">\(p\)</span>-value is 0.005. There is evidence that the slope depends on species. The improvement is modest, though – <span class="math inline">\(R^2\)</span> moves from about 0.787 to 0.794 – so a <em>reason</em> for the interaction (the hypothesis we made before fitting) matters.</p>
+</div>
+</div>
+</section>
+<section id="mini-summary-categorical-numerical-interactions" class="slide level2">
+<h2>Mini-Summary: Categorical-Numerical Interactions</h2>
+<div style="font-size:18pt">
+<ul>
+<li class="fragment">Interactions between a categorical variable and a numerical variable investigate whether the effect of a unit increase in the numerical variable <em>differs across the levels</em> of the categorical variable</li>
+<li class="fragment">The result of including such an interaction is <strong>a unique slope (or curve) for each level of the categorical variable</strong></li>
+<li class="fragment">We implement it with <code>step_dummy()</code> followed by <code>step_interact()</code>, and we assess the whole set of interaction terms with a nested model test</li>
+</ul>
+</div>
+</section>
+<section id="categorical-categorical-interactions-the-hypothesis" class="slide level2">
+<h2>Categorical-Categorical Interactions: The Hypothesis</h2>
+<div style="font-size:16pt">
+<div class="fragment">
+<p><strong>Our question:</strong> Is the difference in body mass between male and female penguins the same for every species?</p>
+</div>
+<div class="fragment">
+<p>Let’s keep flipper length in the model, and compare the model forms:</p>
+</div>
+<div class="fragment">
+<p><strong>Model with Species and Sex Independently:</strong></p>
+<p><span class="math display">\[\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &amp;\beta_1\cdot\left(\text{flipper length}\right) + \beta_2\cdot\left(\text{speciesChinstrap}\right) + \beta_3\cdot\left(\text{speciesGentoo}\right) + \beta_4\cdot\left(\text{sexmale}\right)
+\end{align}}\]</span></p>
+</div>
+<div class="fragment">
+<p><strong>Model with Interaction Between Species and Sex:</strong></p>
+<p><span class="math display">\[\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &amp;\beta_1\cdot\left(\text{flipper length}\right) + \beta_2\cdot\left(\text{speciesChinstrap}\right) + \beta_3\cdot\left(\text{speciesGentoo}\right) + \beta_4\cdot\left(\text{sexmale}\right) +\\
+&amp;\beta_5\cdot\left(\text{speciesChinstrap}\right)\left(\text{sexmale}\right) +\\
+&amp;\beta_6\cdot\left(\text{speciesGentoo}\right)\left(\text{sexmale}\right)
+\end{align}}\]</span></p>
+</div>
+</div>
+</section>
+<section id="implementing-the-interaction-1" class="slide level2">
+<h2>Implementing the Interaction</h2>
+<div style="font-size:15pt">
+<div class="fragment">
+<p>We build this model in exactly the same way. Both categorical predictors become dummy variables first, and <code>step_interact()</code> combines them:</p>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="sourceCode cell-code" id="cb3" data-code-line-numbers="|8-11|10-11|11|"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href=""></a>ss_main_fit <span class="ot">&lt;-</span> <span class="fu">workflow</span>() <span class="sc">|&gt;</span></span>
+<span id="cb3-2"><a href=""></a>  <span class="fu">add_model</span>(lr_spec) <span class="sc">|&gt;</span></span>
+<span id="cb3-3"><a href=""></a>  <span class="fu">add_recipe</span>(<span class="fu">recipe</span>(body_mass_g <span class="sc">~</span> flipper_length_mm <span class="sc">+</span> species <span class="sc">+</span> sex,</span>
+<span id="cb3-4"><a href=""></a>                    <span class="at">data =</span> penguins) <span class="sc">|&gt;</span></span>
+<span id="cb3-5"><a href=""></a>               <span class="fu">step_dummy</span>(species, sex)) <span class="sc">|&gt;</span></span>
+<span id="cb3-6"><a href=""></a>  <span class="fu">fit</span>(penguins)</span>
+<span id="cb3-7"><a href=""></a></span>
+<span id="cb3-8"><a href=""></a>ss_int_rec <span class="ot">&lt;-</span> <span class="fu">recipe</span>(body_mass_g <span class="sc">~</span> flipper_length_mm <span class="sc">+</span> species <span class="sc">+</span> sex,</span>
+<span id="cb3-9"><a href=""></a>                     <span class="at">data =</span> penguins) <span class="sc">|&gt;</span></span>
+<span id="cb3-10"><a href=""></a>  <span class="fu">step_dummy</span>(species, sex) <span class="sc">|&gt;</span></span>
+<span id="cb3-11"><a href=""></a>  <span class="fu">step_interact</span>(<span class="sc">~</span> <span class="fu">starts_with</span>(<span class="st">"species"</span>)<span class="sc">:</span><span class="fu">starts_with</span>(<span class="st">"sex"</span>))</span>
+<span id="cb3-12"><a href=""></a></span>
+<span id="cb3-13"><a href=""></a>ss_int_wf <span class="ot">&lt;-</span> <span class="fu">workflow</span>() <span class="sc">|&gt;</span></span>
+<span id="cb3-14"><a href=""></a>  <span class="fu">add_model</span>(lr_spec) <span class="sc">|&gt;</span></span>
+<span id="cb3-15"><a href=""></a>  <span class="fu">add_recipe</span>(ss_int_rec)</span>
+<span id="cb3-16"><a href=""></a></span>
+<span id="cb3-17"><a href=""></a>ss_int_fit <span class="ot">&lt;-</span> ss_int_wf <span class="sc">|&gt;</span></span>
+<span id="cb3-18"><a href=""></a>  <span class="fu">fit</span>(penguins)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+</div>
+<div class="fragment">
+<p>Our interaction model has 2 more coefficients than the model with species and sex entering independently. With three species and two sexes, there are <span class="math inline">\(3 \times 2 = 6\)</span> <em>combinations</em> of levels.</p>
+</div>
+</div>
+</section>
+<section id="what-the-interaction-allows-1" class="slide level2">
+<h2>What the Interaction Allows</h2>
+<div style="font-size:15pt">
+<div class="fragment">
+<div class="columns">
+<div class="column" style="width:50%;">
+<p><strong>Species and Sex, Independently</strong></p>
+<div class="cell" data-layout-align="center">
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure>
+<p><img data-src="20d_InteractionsInModels_files/figure-revealjs/unnamed-chunk-14-1.png" class="quarto-figure quarto-figure-center" width="960"></p>
+</figure>
+</div>
+</div>
+</div>
+</div><div class="column" style="width:50%;">
+<div class="fragment">
+<p><strong>With the Species-Sex Interaction</strong></p>
+<div class="cell" data-layout-align="center">
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure>
+<p><img data-src="20d_InteractionsInModels_files/figure-revealjs/unnamed-chunk-15-1.png" class="quarto-figure quarto-figure-center" width="960"></p>
+</figure>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="fragment">
+<p>Both models have six <em>parallel</em> lines. With the interaction, the <em>vertical gap</em> between a species’ male and female lines is free to be different for each species. All six lines still share the same slope.</p>
+</div>
+</div>
+</section>
+<section id="is-the-interaction-worth-keeping-test-the-terms-together-1" class="slide level2">
+<h2>Is the Interaction Worth Keeping? Test the Terms Together</h2>
+<div style="font-size:15pt">
+<div class="fragment">
+<div class="cell">
+<div class="sourceCode cell-code" id="cb4"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href=""></a><span class="fu">anova</span>(<span class="fu">extract_fit_engine</span>(ss_main_fit), <span class="fu">extract_fit_engine</span>(ss_int_fit)) <span class="sc">|&gt;</span></span>
+<span id="cb4-2"><a href=""></a>  <span class="fu">tidy</span>() <span class="sc">|&gt;</span></span>
+<span id="cb4-3"><a href=""></a>  <span class="fu">mutate</span>(<span class="at">p.value =</span> <span class="fu">fmt_p</span>(p.value)) <span class="sc">|&gt;</span></span>
+<span id="cb4-4"><a href=""></a>  <span class="fu">kable</span>(<span class="at">digits =</span> <span class="dv">2</span>) <span class="sc">|&gt;</span></span>
+<span id="cb4-5"><a href=""></a>  <span class="fu">kable_styling</span>(<span class="at">font_size =</span> <span class="dv">16</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<table class="table table-hover table-striped caption-top" data-quarto-postprocess="true" style="font-size: 16px; margin-left: auto; margin-right: auto;">
+<thead>
+<tr class="header">
+<th style="text-align: left;" data-quarto-table-cell-role="th">term</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">df.residual</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">rss</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">df</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">sumsq</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">statistic</th>
+<th style="text-align: left;" data-quarto-table-cell-role="th">p.value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">..y ~ flipper_length_mm + species_Chinstrap + species_Gentoo + sex_male</td>
+<td style="text-align: right;">328</td>
+<td style="text-align: right;">28653568</td>
+<td style="text-align: right;">--</td>
+<td style="text-align: right;">--</td>
+<td style="text-align: right;">--</td>
+<td style="text-align: left;">--</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">..y ~ flipper_length_mm + species_Chinstrap + species_Gentoo + sex_male + species_Chinstrap_x_sex_male + species_Gentoo_x_sex_male</td>
+<td style="text-align: right;">326</td>
+<td style="text-align: right;">26913579</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1739989</td>
+<td style="text-align: right;">10.54</td>
+<td style="text-align: left;">&lt; 0.001</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+</div>
+<div class="fragment">
+<p>Two additional terms, and a <span class="math inline">\(p\)</span>-value of &lt; 0.001. The hypothesis that the male-female difference is the same for every species is not supported – the data are consistent with <em>sexual dimorphism that differs by species</em>.</p>
+</div>
+<div class="fragment">
+<p>Note that we only reached this conclusion about the interaction <em>as a set</em>. We’d never decide to keep <code>species_Gentoo_x_sex_male</code> while discarding <code>species_Chinstrap_x_sex_male</code>.</p>
+<ul>
+<li class="fragment">Doing so would require grouping the <em>chinstrap</em> and <em>adelie</em> penguins together, ignoring the species difference between the two – essentially saying that all effects are the same for <em>chinstrap</em> and <em>adelie</em> penguins.</li>
+</ul>
+</div>
+</div>
+</section>
+<section id="mini-summary-categorical-categorical-interactions" class="slide level2">
+<h2>Mini-Summary: Categorical-Categorical Interactions</h2>
+<div style="font-size:18pt">
+<ul>
+<li class="fragment">Interactions between two categorical variables investigate whether the effect of a change in the level of one variable depends on the level of the other</li>
+<li class="fragment">The result of including such an interaction is <strong>a unique model intercept for each combination of levels</strong> of the two variables</li>
+<li class="fragment">The resulting lines will still be <em>parallel</em> unless a categorical-numerical interaction is present as well</li>
+</ul>
+</div>
+</section>
+<section id="numerical-numerical-interactions-the-hypothesis" class="slide level2">
+<h2>Numerical-Numerical Interactions: The Hypothesis</h2>
+<div style="font-size:16pt">
+<div class="fragment">
+<p><strong>Our question:</strong> Is the association between bill length and body mass different for penguins with deep bills than for penguins with shallow bills?</p>
+</div>
+<div class="fragment">
+<p>A <em>reason</em> for suspecting this: bill length and bill depth are two linear dimensions of the same structure. If body mass scales with something like <em>volume</em>, products of linear measurements show up naturally – and a product is exactly what an interaction term is.</p>
+</div>
+<div class="fragment">
+<p><strong>Model with Bill Length and Bill Depth Independently:</strong></p>
+<p><span class="math display">\[\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1 \cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right)\]</span></p>
+</div>
+<div class="fragment">
+<p><strong>Model with Interaction Between Bill Length and Bill Depth:</strong></p>
+<p><span class="math display">\[\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &amp;\beta_1 \cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right) +\\
+&amp;\beta_3\cdot\left(\text{bill length}\right)\left(\text{bill depth}\right)
+\end{align}}\]</span></p>
+</div>
+<div class="fragment">
+<p>With two numerical predictors there are no dummy variables to build – the interaction term is just the <em>product</em> of the two columns.</p>
+</div>
+</div>
+</section>
+<section id="implementing-the-interaction-2" class="slide level2">
+<h2>Implementing the Interaction</h2>
+<div style="font-size:15pt">
+<div class="fragment">
+<p>No real changes here – we’ll use <code>step_interact()</code> again, and there’s no <code>step_dummy()</code> needed:</p>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="sourceCode cell-code" id="cb5" data-code-line-numbers="|7-9|9|"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href=""></a>bl_main_fit <span class="ot">&lt;-</span> <span class="fu">workflow</span>() <span class="sc">|&gt;</span></span>
+<span id="cb5-2"><a href=""></a>  <span class="fu">add_model</span>(lr_spec) <span class="sc">|&gt;</span></span>
+<span id="cb5-3"><a href=""></a>  <span class="fu">add_recipe</span>(<span class="fu">recipe</span>(body_mass_g <span class="sc">~</span> bill_length_mm <span class="sc">+</span> bill_depth_mm,</span>
+<span id="cb5-4"><a href=""></a>                    <span class="at">data =</span> penguins)) <span class="sc">|&gt;</span></span>
+<span id="cb5-5"><a href=""></a>  <span class="fu">fit</span>(penguins)</span>
+<span id="cb5-6"><a href=""></a></span>
+<span id="cb5-7"><a href=""></a>bl_int_rec <span class="ot">&lt;-</span> <span class="fu">recipe</span>(body_mass_g <span class="sc">~</span> bill_length_mm <span class="sc">+</span> bill_depth_mm,</span>
+<span id="cb5-8"><a href=""></a>                     <span class="at">data =</span> penguins) <span class="sc">|&gt;</span></span>
+<span id="cb5-9"><a href=""></a>  <span class="fu">step_interact</span>(<span class="sc">~</span> bill_length_mm<span class="sc">:</span>bill_depth_mm)</span>
+<span id="cb5-10"><a href=""></a></span>
+<span id="cb5-11"><a href=""></a>bl_int_wf <span class="ot">&lt;-</span> <span class="fu">workflow</span>() <span class="sc">|&gt;</span></span>
+<span id="cb5-12"><a href=""></a>  <span class="fu">add_model</span>(lr_spec) <span class="sc">|&gt;</span></span>
+<span id="cb5-13"><a href=""></a>  <span class="fu">add_recipe</span>(bl_int_rec)</span>
+<span id="cb5-14"><a href=""></a></span>
+<span id="cb5-15"><a href=""></a>bl_int_fit <span class="ot">&lt;-</span> bl_int_wf <span class="sc">|&gt;</span></span>
+<span id="cb5-16"><a href=""></a>  <span class="fu">fit</span>(penguins)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="cell-output-display">
+<table class="table table-hover table-striped caption-top" data-quarto-postprocess="true" style="font-size: 16px; margin-left: auto; margin-right: auto;">
+<thead>
+<tr class="header">
+<th style="text-align: left;" data-quarto-table-cell-role="th">term</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">estimate</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">std.error</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">statistic</th>
+<th style="text-align: left;" data-quarto-table-cell-role="th">p.value</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">conf.low</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">conf.high</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">(Intercept)</td>
+<td style="text-align: right;">-25718.181</td>
+<td style="text-align: right;">2696.211</td>
+<td style="text-align: right;">-9.539</td>
+<td style="text-align: left;">&lt; 0.001</td>
+<td style="text-align: right;">-31022.168</td>
+<td style="text-align: right;">-20414.193</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">bill_length_mm</td>
+<td style="text-align: right;">718.853</td>
+<td style="text-align: right;">59.256</td>
+<td style="text-align: right;">12.131</td>
+<td style="text-align: left;">&lt; 0.001</td>
+<td style="text-align: right;">602.285</td>
+<td style="text-align: right;">835.421</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">bill_depth_mm</td>
+<td style="text-align: right;">1493.496</td>
+<td style="text-align: right;">150.910</td>
+<td style="text-align: right;">9.897</td>
+<td style="text-align: left;">&lt; 0.001</td>
+<td style="text-align: right;">1196.626</td>
+<td style="text-align: right;">1790.365</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">bill_length_mm_x_bill_depth_mm</td>
+<td style="text-align: right;">-36.317</td>
+<td style="text-align: right;">3.328</td>
+<td style="text-align: right;">-10.911</td>
+<td style="text-align: left;">&lt; 0.001</td>
+<td style="text-align: right;">-42.864</td>
+<td style="text-align: right;">-29.769</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+</div>
+</div>
+</section>
+<section id="what-the-interaction-allows-2" class="slide level2">
+<h2>What the Interaction Allows</h2>
+<div style="font-size:15pt">
+<div class="columns">
+<div class="column" style="width:55%;">
+<div class="fragment">
+<div class="cell" data-layout-align="center">
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure>
+<p><img data-src="20d_InteractionsInModels_files/figure-revealjs/unnamed-chunk-20-1.png" class="quarto-figure quarto-figure-center" width="960"></p>
+</figure>
+</div>
+</div>
+</div>
+</div>
+</div><div class="column" style="width:45%;">
+<div class="fragment">
+<p>Fixing a bill depth gives us a <em>straight line</em>, but the lines for different bill depths aren’t parallel. The model is a <strong>warped surface</strong>.</p>
+</div>
+<div class="fragment">
+<p>The slope in the direction of bill length is free to change with bill depth, and the slope in the direction of bill depth is free to change with bill length.</p>
+</div>
+</div>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="cell-output-display">
+<div id="htmlwidget-d5708eccb4550989b2a1" style="width:960px;height:350px;" class="plotly html-widget"></div>
+<script type="application/json" data-for="htmlwidget-d5708eccb4550989b2a1">{"x":{"visdat":{"cd7363a6949c":["function () ","plotlyVisDat"],"cd734d66c0e0":["function () ","data"]},"cur_data":"cd734d66c0e0","attrs":{"cd7363a6949c":{"alpha_stroke":1,"sizes":[10,100],"spans":[1,20],"z":{},"type":"surface","x":{},"y":{},"opacity":0.69999999999999996,"inherit":true},"cd734d66c0e0":{"alpha_stroke":1,"sizes":[10,100],"spans":[1,20],"x":{},"y":{},"z":{},"type":"scatter3d","mode":"markers","marker":{"size":3,"color":"black"},"inherit":true}},"layout":{"height":350,"margin":{"b":40,"l":60,"t":25,"r":10},"scene":{"xaxis":{"title":"Bill Length (mm)"},"yaxis":{"title":"Bill Depth (mm)"},"zaxis":{"title":"Body Mass (g)"}},"hovermode":"closest","showlegend":false,"legend":{"yanchor":"top","y":0.5}},"source":"A","config":{"modeBarButtonsToAdd":["hoverclosest","hovercompare"],"showSendToCloud":false},"data":[{"colorbar":{"title":"z<br />body_mass_g","ticklen":2,"len":0.5,"lenmode":"fraction","y":1,"yanchor":"top"},"colorscale":[["0","rgba(68,1,84,1)"],["0.0416666666666667","rgba(70,19,97,1)"],["0.0833333333333333","rgba(72,32,111,1)"],["0.125","rgba(71,45,122,1)"],["0.166666666666667","rgba(68,58,128,1)"],["0.208333333333333","rgba(64,70,135,1)"],["0.25","rgba(60,82,138,1)"],["0.291666666666667","rgba(56,93,140,1)"],["0.333333333333333","rgba(49,104,142,1)"],["0.375","rgba(46,114,142,1)"],["0.416666666666667","rgba(42,123,142,1)"],["0.458333333333333","rgba(38,133,141,1)"],["0.5","rgba(37,144,140,1)"],["0.541666666666667","rgba(33,154,138,1)"],["0.583333333333333","rgba(39,164,133,1)"],["0.625","rgba(47,174,127,1)"],["0.666666666666667","rgba(53,183,121,1)"],["0.708333333333333","rgba(79,191,110,1)"],["0.75","rgba(98,199,98,1)"],["0.791666666666667","rgba(119,207,85,1)"],["0.833333333333333","rgba(147,214,70,1)"],["0.875","rgba(172,220,52,1)"],["0.916666666666667","rgba(199,225,42,1)"],["0.958333333333333","rgba(226,228,40,1)"],["1","rgba(253,231,37,1)"]],"showscale":true,"z":[[1650.1362300000001,1786.5700718367352,1923.0039136734704,2059.4377555102037,2195.8715973469389,2332.305439183674,2468.7392810204074,2605.1731228571443,2741.6069646938777,2878.0408065306146,3014.4746483673443,3150.9084902040813,3287.3423320408183,3423.7761738775516,3560.210015714285,3696.6438575510183,3833.0776993877553,3969.5115412244886,4105.9453830612219,4242.3792248979589,4378.8130667346923,4515.2469085714292,4651.6807504081626,4788.1145922448995,4924.5484340816329,5060.9822759183662,5197.4161177551032,5333.8499595918329,5470.2838014285699,5606.7176432653032,5743.1514851020402,5879.5853269387735,6016.0191687755068,6152.4530106122438,6288.8868524489808,6425.3206942857178,6561.7545361224511,6698.1883779591881,6834.6222197959178,6971.0560616326511,7107.4899034693881,7243.9237453061178,7380.3575871428548,7516.7914289795881,7653.2252708163214,7789.6591126530584,7926.0929544897917,8062.526796326536,8198.9606381632693,8335.3944800000027],[1706.3168528571423,1839.2566393002908,1972.1964257434392,2105.1362121865877,2238.075998629738,2371.0157850728865,2503.9555715160313,2636.8953579591835,2769.8351444023319,2902.7749308454804,3035.7147172886253,3168.6545037317774,3301.5942901749258,3434.534076618078,3567.4738630612228,3700.4136495043713,3833.3534359475198,3966.2932223906682,4099.2330088338167,4232.1727952769652,4365.1125817201137,4498.0523681632658,4630.9921546064143,4763.9319410495627,4896.8717274927112,5029.8115139358597,5162.7513003790082,5295.691086822153,5428.6308732653015,5561.57065970845,5694.5104461516021,5827.4502325947506,5960.390019037899,6093.3298054810475,6226.2695919241996,6359.2093783673481,6492.1491648104966,6625.0889512536451,6758.0287376967899,6890.9685241399384,7023.9083105830869,7156.8480970262353,7289.7878834693838,7422.7276699125323,7555.6674563556808,7688.6072427988292,7821.5470292419777,7954.4868156851335,8087.426602128282,8220.3663885714304],[1762.4974757142845,1891.9432067638481,2021.3889378134099,2150.8346688629717,2280.2803999125354,2409.726130962099,2539.171862011659,2668.6175930612262,2798.0633241107862,2927.5090551603498,3056.9547862099098,3186.4005172594771,3315.846248309037,3445.2919793586007,3574.7377104081606,3704.1834414577243,3833.6291725072879,3963.0749035568479,4092.5206346064115,4221.9663656559751,4351.4120967055387,4480.8578277551023,4610.3035588046623,4739.7492898542259,4869.1950209037896,4998.6407519533532,5128.0864830029132,5257.5322140524731,5386.9779451020368,5516.4236761516004,5645.869407201164,5775.315138250724,5904.7608693002876,6034.2066003498512,6163.6523313994185,6293.0980624489821,6422.5437934985421,6551.9895245481057,6681.4352555976657,6810.8809866472257,6940.3267176967856,7069.7724487463456,7199.2181797959092,7328.6639108454729,7458.1096418950365,7587.5553729445965,7717.0011039941601,7846.4468350437382,7975.8925660933019,8105.3382971428655],[1818.6780985714267,1944.6297742274037,2070.5814498833788,2196.5331255393576,2322.4848011953327,2448.4364768513115,2574.3881525072829,2700.3398281632653,2826.2915038192405,2952.2431794752192,3078.1948551311907,3204.1465307871731,3330.0982064431482,3456.0498820991234,3582.0015577550985,3707.9532334110772,3833.9049090670524,3959.8565847230275,4085.8082603790062,4211.7599360349814,4337.7116116909601,4463.6632873469352,4589.614963002914,4715.5666386588891,4841.5183143148679,4967.469989970843,5093.4216656268218,5219.3733412827933,5345.325016938772,5471.2766925947471,5597.2283682507259,5723.180043906701,5849.1317195626798,5975.0833952186549,6101.0350708746373,6226.9867465306124,6352.9384221865912,6478.8900978425663,6604.8417734985342,6730.7934491545129,6856.7451248104881,6982.6968004664632,7108.6484761224383,7234.6001517784171,7360.5518274343922,7486.5035030903709,7612.4551787463461,7738.4068544023394,7864.3585300583145,7990.3102057142933],[1874.858721428569,1997.3163416909592,2119.7739619533495,2242.2315822157398,2364.68920247813,2487.1468227405239,2609.6044430029106,2732.0620632653045,2854.5196835276947,2976.977303790085,3099.4349240524716,3221.8925443148655,3344.3501645772594,3466.8077848396497,3589.2654051020363,3711.7230253644266,3834.1806456268168,3956.6382658892107,4079.095886151601,4201.5535064139913,4324.0111266763815,4446.4687469387718,4568.9263672011621,4691.383987463556,4813.8416077259462,4936.2992279883365,5058.7568482507268,5181.2144685131134,5303.6720887755037,5426.1297090378976,5548.5873293002878,5671.0449495626781,5793.5025698250683,5915.9601900874586,6038.4178103498525,6160.8754306122464,6283.3330508746367,6405.7906711370306,6528.2482913994099,6650.7059116618002,6773.1635319241905,6895.6211521865807,7018.078772448971,7140.5363927113613,7262.9940129737515,7385.4516332361418,7507.9092534985321,7630.3668737609369,7752.8244940233308,7875.282114285721],[1931.0393442857112,2050.0029091545148,2168.9664740233202,2287.9300388921256,2406.893603760931,2525.8571686297364,2644.8207334985382,2763.7842983673472,2882.747863236149,3001.7114281049544,3120.6749929737562,3239.6385578425652,3358.6021227113706,3477.5656875801724,3596.5292524489741,3715.4928173177796,3834.456382186585,3953.4199470553904,4072.3835119241958,4191.3470767930012,4310.3106416618029,4429.2742065306084,4548.2377713994138,4667.2013362682192,4786.1649011370246,4905.12846600583,5024.0920308746317,5143.0555957434335,5262.0191606122389,5380.9827254810443,5499.9462903498497,5618.9098552186551,5737.8734200874605,5856.8369849562623,5975.8005498250714,6094.7641146938768,6213.7276795626822,6332.6912444314876,6451.6548093002857,6570.6183741690911,6689.5819390378965,6808.5455039066983,6927.5090687755037,7046.4726336443091,7165.4361985131145,7284.3997633819163,7403.3633282507217,7522.3268931195344,7641.2904579883398,7760.2540228571452],[1987.2199671428571,2102.6894766180776,2218.1589860932945,2333.6284955685151,2449.098005043732,2564.5675145189525,2680.0370239941658,2795.50653346939,2910.9760429446069,3026.4455524198274,3141.9150618950407,3257.3845713702649,3372.8540808454818,3488.3235903207024,3603.7930997959156,3719.2626092711362,3834.7321187463531,3950.2016282215736,4065.6711376967905,4181.1406471720111,4296.6101566472316,4412.0796661224485,4527.5491755976691,4643.018685072886,4758.4881945481065,4873.9577040233235,4989.427213498544,5104.8967229737573,5220.3662324489778,5335.8357419241947,5451.3052513994153,5566.7747608746322,5682.2442703498527,5797.7137798250697,5913.1832893002938,6028.6527987755144,6144.1223082507277,6259.5918177259482,6375.0613272011688,6490.5308366763893,6606.0003461516062,6721.4698556268231,6836.93936510204,6952.4088745772606,7067.8783840524775,7183.347893527698,7298.8174030029149,7414.2869124781355,7529.7564219533524,7645.2259314285729],[2043.4005899999975,2155.3760440816332,2267.3514981632652,2379.3269522448973,2491.3024063265293,2603.2778604081614,2715.2533144897934,2827.2287685714291,2939.2042226530612,3051.1796767346932,3163.1551308163216,3275.1305848979609,3387.106038979593,3499.081493061225,3611.0569471428535,3723.0324012244891,3835.0078553061212,3946.9833093877533,4058.9587634693853,4170.9342175510174,4282.909671632653,4394.8851257142851,4506.8605797959171,4618.8360338775492,4730.8114879591849,4842.7869420408169,4954.762396122449,5066.7378502040774,5178.7133042857095,5290.6887583673451,5402.6642124489772,5514.6396665306092,5626.6151206122413,5738.590574693877,5850.5660287755127,5962.5414828571411,6074.5169369387731,6186.4923910204052,6298.4678451020445,6410.4432991836766,6522.4187532653086,6634.394207346937,6746.3696614285691,6858.3451155102048,6970.3205695918368,7082.2960236734689,7194.2714777551009,7306.246931836733,7418.2223859183687,7530.1978400000007],[2099.5812128571415,2208.0626115451887,2316.5440102332359,2425.0254089212831,2533.5068076093303,2641.9882062973775,2750.469604985421,2858.9510036734682,2967.4324023615154,3075.9138010495626,3184.3951997376062,3292.876598425657,3401.3579971137042,3509.8393958017514,3618.3207944897949,3726.8021931778421,3835.2835918658857,3943.7649905539329,4052.2463892419801,4160.7277879300273,4269.2091866180745,4377.6905853061216,4486.1719839941688,4594.653382682216,4703.1347813702632,4811.6161800583104,4920.097578746354,5028.5789774343975,5137.0603761224447,5245.5417748104919,5354.0231734985391,5462.5045721865863,5570.9859708746335,5679.4673695626807,5787.9487682507315,5896.4301669387787,6004.9115656268223,6113.3929643148695,6221.874363002913,6330.3557616909602,6438.8371603790074,6547.318559067051,6655.7999577550981,6764.2813564431453,6872.7627551311925,6981.2441538192361,7089.7255525072833,7198.2069511953378,7306.6883498833849,7415.1697485714321],[2155.7618357142856,2260.7491790087442,2365.7365223032066,2470.7238655976653,2575.7112088921276,2680.6985521865863,2785.685895481045,2890.673238775511,2995.6605820699697,3100.647925364432,3205.6352686588871,3310.622611953353,3415.6099552478117,3520.5972985422741,3625.5846418367328,3730.5719851311915,3835.5593284256538,3940.5466717201125,4045.5340150145748,4150.5213583090372,4255.5087016034959,4360.4960448979582,4465.4833881924169,4570.4707314868792,4675.4580747813416,4780.4454180758003,4885.4327613702626,4990.4201046647177,5095.40744795918,5200.3947912536387,5305.382134548101,5410.3694778425634,5515.3568211370221,5620.3441644314844,5725.3315077259467,5830.3188510204091,5935.3061943148714,6040.2935376093301,6145.2808809037888,6250.2682241982475,6355.2555674927098,6460.2429107871649,6565.2302540816272,6670.2175973760895,6775.2049406705482,6880.1922839650106,6985.1796272594693,7090.1669705539389,7195.1543138483976,7300.1416571428599],[2211.942458571426,2313.4357464722998,2414.9290343731736,2516.4223222740511,2617.915610174925,2719.4088980757988,2820.9021859766726,2922.3954738775501,3023.8887617784239,3125.3820496792978,3226.8753375801716,3328.3686254810491,3429.8619133819229,3531.3552012827968,3632.8484891836706,3734.3417770845444,3835.8350649854183,3937.3283528862921,4038.8216407871696,4140.3149286880434,4241.8082165889173,4343.3015044897948,4444.7947923906686,4546.2880802915424,4647.7813681924163,4749.2746560932937,4850.7679439941676,4952.2612318950378,5053.7545197959153,5155.2478076967891,5256.7410955976629,5358.2343834985368,5459.7276713994142,5561.2209593002881,5662.7142472011656,5764.2075351020394,5865.7008230029169,5967.1941109037907,6068.6873988046609,6170.1806867055348,6271.6739746064122,6373.1672625072824,6474.6605504081563,6576.1538383090337,6677.6471262099076,6779.1404141107814,6880.6337020116553,6982.12698991254,7083.6202778134138,7185.1135657142877],[2268.12308142857,2366.122313935859,2464.121546443148,2562.1207789504369,2660.1200114577223,2758.1192439650113,2856.1184764722966,2954.1177089795892,3052.1169414868782,3150.1161739941672,3248.1154065014525,3346.1146390087451,3444.1138715160341,3542.1131040233231,3640.1123365306084,3738.1115690378974,3836.1108015451864,3934.1100340524754,4032.1092665597644,4130.1084990670533,4228.1077315743423,4326.1069640816313,4424.1061965889203,4522.1054290962093,4620.1046616034946,4718.1038941107836,4816.1031266180726,4914.1023591253579,5012.1015916326469,5110.1008241399359,5208.1000566472248,5306.0992891545138,5404.0985216618028,5502.0977541690881,5600.096986676388,5698.096219183677,5796.095451690966,5894.094684198255,5992.093916705533,6090.093149212822,6188.092381720111,6286.0916142273963,6384.0908467346853,6482.0900792419743,6580.0893117492597,6678.0885442565486,6776.0877767638376,6874.0870092711411,6972.0862417784301,7070.0854742857191],[2324.303704285714,2418.8088813994182,2513.3140585131187,2607.8192356268228,2702.3244127405269,2796.8295898542274,2891.3347669679279,2985.8399440816356,3080.3451211953361,3174.8502983090402,3269.3554754227371,3363.8606525364448,3458.365829650149,3552.8710067638494,3647.3761838775499,3741.881360991254,3836.3865381049545,3930.8917152186586,4025.3968923323628,4119.9020694460633,4214.4072465597674,4308.9124236734679,4403.417600787172,4497.9227779008761,4592.4279550145766,4686.9331321282807,4781.4383092419848,4875.9434863556817,4970.4486634693858,5064.9538405830899,5159.4590176967904,5253.9641948104945,5348.469371924195,5442.9745490378991,5537.4797261516069,5631.9849032653074,5726.4900803790115,5820.9952574927156,5915.5004346064125,6010.0056117201166,6104.5107888338207,6199.0159659475175,6293.5211430612217,6388.0263201749221,6482.5314972886263,6577.0366744023304,6671.5418515160309,6766.0470286297423,6860.5522057434464,6955.0573828571505],[2380.4843271428581,2471.4954488629737,2562.506570583093,2653.5176923032086,2744.5288140233242,2835.5399357434399,2926.5510574635555,3017.5621791836747,3108.5733009037904,3199.5844226239096,3290.5955443440216,3381.6066660641409,3472.6177877842601,3563.6289095043758,3654.6400312244878,3745.651152944607,3836.6622746647226,3927.6733963848383,4018.6845181049575,4109.6956398250732,4200.7067615451888,4291.7178832653044,4382.7290049854237,4473.7401267055393,4564.7512484256549,4655.7623701457742,4746.7734918658898,4837.7846135860018,4928.7957353061211,5019.8068570262367,5110.8179787463523,5201.8291004664716,5292.8402221865908,5383.8513439067065,5474.8624656268221,5565.8735873469377,5656.8847090670533,5747.8958307871726,5838.9069525072919,5929.9180742274075,6020.9291959475231,6111.9403176676387,6202.9514393877544,6293.96256110787,6384.9736828279893,6475.9848045481049,6566.9959262682205,6658.0070479883398,6749.0181697084554,6840.0292914285747],[2436.6649499999985,2524.1820163265293,2611.69908265306,2699.2161489795908,2786.7332153061216,2874.2502816326523,2961.7673479591795,3049.2844142857139,3136.8014806122446,3224.3185469387754,3311.8356132653025,3399.3526795918369,3486.8697459183677,3574.3868122448985,3661.9038785714256,3749.4209448979564,3836.9380112244871,3924.4550775510179,4011.9721438775487,4099.4892102040794,4187.0062765306102,4274.523342857141,4362.0404091836717,4449.5574755102025,4537.0745418367333,4624.591608163264,4712.1086744897948,4799.6257408163219,4887.1428071428527,4974.6598734693835,5062.1769397959142,5149.6940061224486,5237.2110724489794,5324.7281387755102,5412.2452051020373,5499.7622714285681,5587.2793377550988,5674.7964040816296,5762.313470408164,5849.8305367346948,5937.3476030612255,6024.8646693877527,6112.3817357142834,6199.8988020408142,6287.415868367345,6374.9329346938757,6462.4500010204065,6549.9670673469373,6637.484133673468,6725.0011999999988],[2492.8455728571425,2576.8685837900848,2660.8915947230307,2744.9146056559766,2828.9376165889189,2912.9606275218648,2996.9836384548071,3081.006649387753,3165.0296603206989,3249.0526712536448,3333.0756821865871,3417.098693119533,3501.1217040524789,3585.1447149854248,3669.1677259183634,3753.1907368513093,3837.2137477842552,3921.2367587171975,4005.2597696501434,4089.2827805830893,4173.3057915160316,4257.3288024489775,4341.3518133819234,4425.3748243148693,4509.3978352478116,4593.4208461807575,4677.4438571137034,4761.466868046642,4845.489878979588,4929.5128899125339,5013.5359008454798,5097.5589117784257,5181.5819227113716,5265.6049336443139,5349.6279445772561,5433.650955510202,5517.6739664431479,5601.6969773760902,5685.7199883090398,5769.7429992419857,5853.7660101749279,5937.7890211078702,6021.8120320408161,6105.8350429737584,6189.8580539067043,6273.8810648396502,6357.9040757725961,6441.9270867055384,6525.9500976384807,6609.9731085714302],[2549.0261957142829,2629.5551512536404,2710.0841067930014,2790.6130623323588,2871.1420178717162,2951.6709734110773,3032.1999289504311,3112.7288844897957,3193.2578400291532,3273.7867955685106,3354.315751107868,3434.844706647229,3515.3736621865901,3595.9026177259475,3676.4315732653013,3756.9605288046623,3837.4894843440197,3918.0184398833771,3998.5473954227382,4079.0763509620956,4159.6053065014567,4240.1342620408141,4320.6632175801715,4401.1921731195325,4481.7211286588899,4562.2500841982474,4642.7790397376084,4723.3079952769622,4803.8369508163232,4884.3659063556806,4964.8948618950417,5045.4238174344027,5125.9527729737601,5206.4817285131176,5287.010684052475,5367.5396395918324,5448.0685951311934,5528.5975506705508,5609.1265062099119,5689.6554617492729,5770.1844172886304,5850.7133728279878,5931.2423283673452,6011.7712839067026,6092.3002394460636,6172.8291949854247,6253.3581505247785,6333.8871060641395,6414.4160616035006,6494.9450171428543],[2605.206818571427,2682.2417187171995,2759.2766188629721,2836.3115190087483,2913.3464191545208,2990.3813193002934,3067.4162194460623,3144.4511195918385,3221.4860197376111,3298.5209198833836,3375.5558200291525,3452.5907201749287,3529.6256203207013,3606.6605204664738,3683.6954206122427,3760.7303207580153,3837.7652209037878,3914.8001210495604,3991.8350211953366,4068.8699213411091,4145.9048214868817,4222.9397216326543,4299.9746217784268,4377.0095219241994,4454.0444220699719,4531.0793222157445,4608.114222361517,4685.1491225072859,4762.1840226530585,4839.218922798831,4916.2538229446036,4993.2887230903762,5070.3236232361523,5147.3585233819249,5224.3934235277011,5301.4283236734736,5378.4632238192462,5455.4981239650187,5532.5330241107877,5609.5679242565602,5686.6028244023328,5763.6377245481017,5840.6726246938742,5917.7075248396468,5994.742424985423,6071.7773251311955,6148.8122252769681,6225.8471254227479,6302.8820255685205,6379.916925714293],[2661.387441428571,2734.9282861807551,2808.4691309329428,2882.0099756851305,2955.5508204373182,3029.0916651895022,3102.6325099416863,3176.1733546938776,3249.7141994460617,3323.2550441982494,3396.7958889504334,3470.3367337026248,3543.8775784548088,3617.4184232069965,3690.9592679591806,3764.5001127113683,3838.0409574635523,3911.58180221574,3985.1226469679277,4058.6634917201154,4132.2043364722995,4205.7451812244872,4279.2860259766749,4352.8268707288589,4426.3677154810466,4499.9085602332343,4573.449404985422,4646.9902497376024,4720.5310944897865,4794.0719392419742,4867.6127839941619,4941.1536287463459,5014.6944734985336,5088.2353182507213,5161.7761630029199,5235.317007755104,5308.8578525072917,5382.3986972594794,5455.9395420116562,5529.4803867638402,5603.0212315160279,5676.562076268212,5750.102921020396,5823.6437657725837,5897.1846105247678,5970.7254552769591,6044.2663000291432,6117.8071447813491,6191.3479895335331,6264.8888342857172],[2717.5680642857151,2787.6148536443143,2857.6616430029171,2927.7084323615163,2997.7552217201192,3067.8020110787184,3137.8488004373139,3207.8955897959204,3277.9423791545196,3347.9891685131224,3418.035957871718,3488.0827472303245,3558.1295365889237,3628.1763259475229,3698.2231153061221,3768.2699046647213,3838.3166940233241,3908.3634833819233,3978.4102727405261,4048.4570620991253,4118.5038514577245,4188.5506408163274,4258.5974301749266,4328.6442195335294,4398.6910088921286,4468.7377982507314,4538.7845876093306,4608.8313769679262,4678.878166326529,4748.9249556851282,4818.9717450437311,4889.0185344023303,4959.0653237609331,5029.1121131195323,5099.1589024781351,5169.205691836738,5239.2524811953372,5309.29927055394,5379.3460599125356,5449.3928492711348,5519.4396386297376,5589.4864279883332,5659.533217346936,5729.5800067055388,5799.6267960641344,5869.6735854227372,5939.7203747813401,6009.7671641399429,6079.8139534985457,6149.8607428571486],[2773.7486871428555,2840.3014211078698,2906.8541550728878,2973.4068890379021,3039.9596230029165,3106.5123569679308,3173.0650909329415,3239.6178248979595,3306.1705588629738,3372.7232928279882,3439.2760267929989,3505.8287607580205,3572.3814947230348,3638.9342286880492,3705.4869626530599,3772.0396966180742,3838.5924305830886,3905.1451645481029,3971.6978985131173,4038.2506324781316,4104.8033664431496,4171.3561004081639,4237.9088343731783,4304.4615683381926,4371.0143023032069,4437.5670362682213,4504.1197702332356,4570.6725041982463,4637.2252381632607,4703.7779721282786,4770.330706093293,4836.8834400583073,4903.4361740233217,4969.988907988336,5036.541641953354,5103.0943759183683,5169.6471098833827,5236.199843848397,5302.7525778134113,5369.3053117784257,5435.85804574344,5502.4107797084507,5568.9635136734651,5635.5162476384794,5702.0689816034937,5768.6217155685081,5835.1744495335224,5901.727183498544,5968.2799174635584,6034.8326514285727],[2829.9293099999995,2892.9879885714254,2956.0466671428549,3019.1053457142843,3082.1640242857138,3145.2227028571433,3208.2813814285655,3271.3400599999986,3334.3987385714281,3397.4574171428576,3460.5160957142834,3523.5747742857166,3586.6334528571424,3649.6921314285719,3712.7508099999977,3775.8094885714272,3838.8681671428531,3901.9268457142825,3964.985524285712,4028.0442028571415,4091.102881428571,4154.1615599999968,4217.2202385714263,4280.2789171428558,4343.3375957142853,4406.3962742857148,4469.4549528571406,4532.5136314285664,4595.5723099999959,4658.6309885714254,4721.6896671428549,4784.7483457142807,4847.8070242857102,4910.8657028571397,4973.9243814285728,5036.9830600000023,5100.0417385714281,5163.1004171428576,5226.1590957142835,5289.2177742857129,5352.2764528571424,5415.3351314285683,5478.3938099999941,5541.4524885714272,5604.5111671428531,5667.5698457142789,5730.628524285712,5793.6872028571452,5856.7458814285783,5919.8045600000041],[2886.1099328571399,2945.6745560349846,3005.2391792128255,3064.8038023906702,3124.3684255685112,3183.9330487463558,3243.4976719241931,3303.0622951020378,3362.6269182798824,3422.1915414577234,3481.7561646355643,3541.320787813409,3600.8854109912536,3660.4500341690946,3720.0146573469356,3779.5792805247766,3839.1439037026212,3898.7085268804622,3958.2731500583068,4017.8377732361478,4077.4023964139924,4136.9670195918334,4196.531642769678,4256.096265947519,4315.6608891253636,4375.2255123032046,4434.7901354810492,4494.3547586588866,4553.9193818367312,4613.4840050145722,4673.0486281924168,4732.6132513702578,4792.1778745481024,4851.7424977259434,4911.3071209037917,4970.8717440816326,5030.4363672594773,5090.0009904373183,5149.5656136151592,5209.1302367930039,5268.6948599708412,5328.2594831486858,5387.8241063265232,5447.3887295043678,5506.9533526822124,5566.517975860057,5626.0825990378944,5685.6472222157463,5745.2118453935909,5804.7764685714283],[2942.290555714284,2998.3611234985401,3054.4316912827999,3110.502259067056,3166.5728268513121,3222.6433946355683,3278.7139624198207,3334.7845302040805,3390.8550979883403,3446.9256657725964,3502.9962335568489,3559.0668013411087,3615.1373691253648,3671.2079369096209,3727.2785046938734,3783.3490724781332,3839.4196402623893,3895.4902080466454,3951.5607758309015,4007.6313436151577,4063.7019113994138,4119.7724791836736,4175.8430469679297,4231.9136147521858,4287.9841825364419,4344.0547503206981,4400.1253181049542,4456.1958858892067,4512.2664536734665,4568.3370214577226,4624.4075892419787,4680.4781570262348,4736.548724810491,4792.6192925947471,4848.6898603790105,4904.7604281632666,4960.8309959475228,5016.9015637317789,5072.972131516035,5129.0426993002911,5185.1132670845473,5241.1838348687961,5297.2544026530522,5353.3249704373084,5409.3955382215718,5465.4661060058279,5521.536673790084,5577.6072415743474,5633.6778093586036,5689.7483771428597],[2998.471178571428,3051.0476909620957,3103.6242033527669,3156.2007157434382,3208.7772281341095,3261.3537405247807,3313.9302529154484,3366.5067653061233,3419.0832776967909,3471.6597900874622,3524.2363024781298,3576.8128148688047,3629.389327259476,3681.9658396501472,3734.5423520408112,3787.1188644314825,3839.6953768221538,3892.271889212825,3944.8484016034963,3997.4249139941676,4050.0014263848389,4102.5779387755065,4155.1544511661778,4207.730963556849,4260.3074759475203,4312.8839883381916,4365.4605007288628,4418.0370131195268,4470.6135255101981,4523.1900379008694,4575.7665502915406,4628.3430626822119,4680.9195750728832,4733.4960874635544,4786.0725998542257,4838.649112244897,4891.2256246355682,4943.8021370262359,4996.3786494169035,5048.9551618075784,5101.531674198246,5154.1081865889137,5206.6846989795886,5259.2612113702562,5311.8377237609238,5364.4142361515987,5416.9907485422664,5469.5672609329486,5522.1437733236162,5574.7202857142911],[3054.6518014285721,3103.7342584256585,3152.8167154227413,3201.8991724198277,3250.9816294169104,3300.0640864139968,3349.146543411076,3398.229000408166,3447.3114574052488,3496.3939144023352,3545.4763713994143,3594.5588283965044,3643.6412853935872,3692.7237423906736,3741.8061993877527,3790.8886563848391,3839.9711133819255,3889.0535703790083,3938.1360273760947,3987.2184843731775,4036.3009413702639,4085.3833983673467,4134.4658553644331,4183.5483123615159,4232.6307693585986,4281.7132263556814,4330.7956833527678,4379.8781403498469,4428.9605973469334,4478.0430543440161,4527.1255113411025,4576.2079683381889,4625.2904253352717,4674.3728823323581,4723.4553393294518,4772.5377963265382,4821.620253323621,4870.7027103207074,4919.7851673177793,4968.8676243148657,5017.9500813119521,5067.0325383090312,5116.1149953061176,5165.1974523031968,5214.2799093002832,5263.3623662973696,5312.444823294456,5361.527280291557,5410.6097372886361,5459.6921942857225],[3110.8324242857125,3156.420825889214,3202.0092274927119,3247.5976290962099,3293.1860306997078,3338.7744323032093,3384.3628339067036,3429.9512355102052,3475.5396371137031,3521.128038717201,3566.7164403206989,3612.3048419242004,3657.8932435276984,3703.4816451311963,3749.0700467346905,3794.6584483381921,3840.24684994169,3885.8352515451879,3931.4236531486858,3977.0120547521874,4022.6004563556853,4068.1888579591832,4113.7772595626811,4159.3656611661754,4204.954062769677,4250.5424643731749,4296.1308659766728,4341.7192675801671,4387.3076691836686,4432.8960707871665,4478.4844723906645,4524.0728739941624,4569.6612755976603,4615.2496772011618,4660.8380788046707,4706.4264804081686,4752.0148820116665,4797.6032836151644,4843.191685218655,4888.780086822153,4934.3684884256509,4979.9568900291488,5025.5452916326467,5071.1336932361446,5116.7220948396425,5162.3104964431404,5207.8988980466384,5253.4872996501508,5299.075701253656,5344.6641028571539],[3167.0130471428565,3209.1073933527696,3251.2017395626826,3293.2960857725921,3335.3904319825051,3377.4847781924182,3419.5791244023276,3461.6734706122443,3503.7678168221573,3545.8621630320704,3587.9565092419798,3630.0508554518965,3672.1452016618096,3714.2395478717226,3756.3338940816284,3798.4282402915414,3840.5225865014545,3882.6169327113676,3924.7112789212806,3966.8056251311937,4008.8999713411067,4050.9943175510198,4093.0886637609328,4135.1830099708422,4177.2773561807553,4219.3717023906647,4261.4660486005778,4303.5603948104872,4345.6547410204003,4387.7490872303133,4429.8434334402264,4471.9377796501394,4514.0321258600525,4556.1264720699655,4598.2208182798859,4640.3151644898026,4682.409510699712,4724.5038569096287,4766.5982031195308,4808.6925493294402,4850.7868955393569,4892.8812417492591,4934.9755879591758,4977.0699341690852,5019.1642803790019,5061.2586265889113,5103.352972798828,5145.4473190087519,5187.5416652186686,5229.6360114285781],[3223.1936699999969,3261.7939608163251,3300.3942516326497,3338.9945424489779,3377.5948332653061,3416.1951240816306,3454.7954148979552,3493.3957057142834,3531.9959965306116,3570.5962873469362,3609.1965781632607,3647.7968689795925,3686.3971597959171,3724.9974506122453,3763.5977414285662,3802.1980322448944,3840.7983230612226,3879.3986138775472,3917.9989046938754,3956.5991955102036,3995.1994863265281,4033.7997771428563,4072.4000679591772,4111.0003587755054,4149.60064959183,4188.2009404081582,4226.8012312244864,4265.4015220408073,4304.0018128571355,4342.6021036734601,4381.2023944897883,4419.8026853061165,4458.402976122441,4497.0032669387656,4535.6035577551083,4574.2038485714293,4612.8041393877575,4651.4044302040857,4690.0047210203993,4728.6050118367275,4767.2053026530557,4805.8055934693766,4844.4058842857048,4883.006175102033,4921.6064659183612,4960.2067567346821,4998.8070475510103,5037.4073383673531,5076.0076291836813,5114.6079200000095],[3279.374292857141,3314.4805282798843,3349.586763702624,3384.6929991253637,3419.7992345481071,3454.9054699708468,3490.0117053935828,3525.1179408163262,3560.2241762390695,3595.3304116618092,3630.4366470845453,3665.5428825072922,3700.6491179300319,3735.7553533527716,3770.8615887755113,3805.967824198251,3841.0740596209907,3876.1802950437304,3911.2865304664738,3946.3927658892135,3981.4990013119532,4016.6052367346929,4051.7114721574362,4086.8177075801759,4121.9239430029156,4157.030178425659,4192.1364138483987,4227.2426492711347,4262.3488846938744,4297.4551201166178,4332.5613555393575,4367.6675909620972,4402.7738263848369,4437.8800618075766,4472.9862972303235,4508.0925326530632,4543.1987680758029,4578.3050034985426,4613.4112389212823,4648.517474344022,4683.6237097667617,4718.7299451895014,4753.8361806122412,4788.9424160349809,4824.0486514577278,4859.1548868804675,4894.2611223032072,4929.3673577259542,4964.4735931486939,4999.5798285714336],[3335.554915714285,3367.1670957434399,3398.7792757725947,3430.3914558017495,3462.0036358309044,3493.6158158600592,3525.2279958892068,3556.8401759183653,3588.4523559475201,3620.064535976675,3651.6767160058262,3683.2888960349846,3714.9010760641395,3746.5132560932943,3778.1254361224455,3809.7376161516004,3841.3497961807552,3872.9619762099101,3904.5741562390649,3936.1863362682197,3967.7985162973746,3999.4106963265331,4031.0228763556879,4062.6350563848428,4094.2472364139976,4125.8594164431524,4157.4715964723073,4189.0837765014548,4220.6959565306097,4252.3081365597645,4283.9203165889194,4315.5324966180779,4347.1446766472291,4378.7568566763875,4410.3690367055315,4441.98121673469,4473.5933967638412,4505.2055767929996,4536.8177568221581,4568.4299368513093,4600.0421168804678,4631.654296909619,4663.2664769387702,4694.8786569679287,4726.4908369970799,4758.1030170262384,4789.7151970553896,4821.3273770845481,4852.9395571136993,4884.5517371428577],[3391.7355385714291,3419.853663206999,3447.9717878425654,3476.0899124781354,3504.2080371137054,3532.3261617492717,3560.4442863848381,3588.5624110204117,3616.680535655978,3644.798660291548,3672.9167849271143,3701.0349095626843,3729.1530341982543,3757.2711588338243,3785.389283469387,3813.507408104957,3841.6255327405233,3869.7436573760933,3897.8617820116633,3925.9799066472297,3954.0980312827996,3982.2161559183696,4010.334280553936,4038.452405189506,4066.5705298250723,4094.6886544606423,4122.8067790962123,4150.924903731775,4179.043028367345,4207.1611530029149,4235.2792776384813,4263.3974022740513,4291.5155269096213,4319.6336515451912,4347.7517761807612,4375.8699008163312,4403.9880254519012,4432.1061500874639,4460.2242747230339,4488.3423993586039,4516.4605239941666,4544.5786486297366,4572.6967732652993,4600.8148979008693,4628.9330225364392,4657.0511471720092,4685.1692718075792,4713.2873964431565,4741.4055210787192,4769.5236457142892],[3447.9161614285695,3472.5402306705546,3497.1642999125361,3521.7883691545176,3546.4124383965027,3571.0365076384842,3595.660576880462,3620.2846461224508,3644.9087153644323,3669.5327846064138,3694.1568538483953,3718.7809230903804,3743.4049923323655,3768.029061574347,3792.6531308163248,3817.2772000583063,3841.9012693002915,3866.5253385422729,3891.1494077842544,3915.7734770262432,3940.397546268221,3965.0216155102025,3989.6456847521877,4014.2697539941692,4038.8938232361506,4063.5178924781358,4088.1419617201173,4112.7660309620951,4137.3901002040802,4162.0141694460617,4186.6382386880432,4211.2623079300247,4235.8863771720062,4260.5104464139949,4285.1345156559764,4309.7585848979579,4334.3826541399467,4359.0067233819282,4383.6307926239097,4408.2548618658911,4432.8789311078726,4457.5030003498468,4482.1270695918356,4506.7511388338171,4531.3752080757986,4555.9992773177801,4580.6233465597616,4605.2474158017503,4629.8714850437391,4654.4955542857206],[3504.0967842857135,3525.2267981341101,3546.3568119825068,3567.4868258309034,3588.6168396793,3609.7468535276967,3630.8768673760896,3652.0068812244899,3673.1368950728865,3694.2669089212832,3715.3969227696762,3736.5269366180764,3757.6569504664731,3778.7869643148697,3799.9169781632627,3821.0469920116593,3842.1770058600559,3863.3070197084526,3884.4370335568492,3905.5670474052495,3926.6970612536425,3947.8270751020391,3968.9570889504357,3990.0871027988323,4011.217116647229,4032.3471304956256,4053.4771443440222,4074.6071581924152,4095.7371720408119,4116.8671858892121,4137.9971997376051,4159.1272135860054,4180.2572274343984,4201.3872412827986,4222.5172551311989,4243.6472689795919,4264.7772828279922,4285.9072966763852,4307.0373105247781,4328.1673243731784,4349.2973382215714,4370.4273520699644,4391.5573659183647,4412.6873797667577,4433.8173936151579,4454.9474074635509,4476.0774213119512,4497.2074351603515,4518.3374490087517,4539.4674628571447],[3560.2774071428539,3577.9133655976657,3595.5493240524775,3613.1852825072856,3630.8212409620974,3648.4571994169091,3666.0931578717136,3683.729116326529,3701.3650747813408,3719.0010332361489,3736.6369916909571,3754.2729501457725,3771.9089086005843,3789.544867055396,3807.1808255102005,3824.8167839650123,3842.4527424198241,3860.0887008746322,3877.7246593294476,3895.3606177842594,3912.9965762390639,3930.6325346938756,3948.2684931486874,3965.9044516034955,3983.5404100583073,4001.1763685131191,4018.8123269679309,4036.4482854227354,4054.0842438775435,4071.7202023323553,4089.356160787167,4106.9921192419788,4124.6280776967906,4142.2640361516023,4159.8999946064141,4177.5359530612259,4195.1719115160377,4212.8078699708494,4230.4438284256539,4248.0797868804657,4265.7157453352775,4283.351703790082,4300.9876622448937,4318.6236206997055,4336.2595791545173,4353.8955376093218,4371.5314960641335,4389.1674545189526,4406.8034129737644,4424.4393714285761],[3616.458029999998,3630.5999330612249,3644.7418361224481,3658.8837391836751,3673.0256422448983,3687.1675453061216,3701.3094483673449,3715.4513514285718,3729.5932544897951,3743.735157551022,3757.8770606122416,3772.0189636734722,3786.1608667346954,3800.3027697959187,3814.444672857142,3828.5865759183653,3842.7284789795885,3856.8703820408155,3871.0122851020351,3885.154188163262,3899.2960912244889,3913.4379942857122,3927.5798973469391,3941.7218004081624,3955.8637034693857,3970.0056065306126,3984.1475095918358,3998.2894126530591,4012.4313157142824,4026.5732187755057,4040.7151218367289,4054.8570248979522,4068.9989279591828,4083.140831020406,4097.2827340816293,4111.4246371428599,4125.5665402040831,4139.7084432653064,4153.8503463265297,4167.992249387753,4182.1341524489762,4196.2760555101995,4210.4179585714228,4224.5598616326461,4238.7017646938693,4252.8436677550999,4266.9855708163232,4281.1274738775537,4295.269376938777,4309.4112800000003],[3672.638652857142,3683.2865005247804,3693.9343481924188,3704.5821958600573,3715.2300435276957,3725.8778911953341,3736.5257388629689,3747.1735865306109,3757.8214341982493,3768.4692818658878,3779.1171295335262,3789.7649772011682,3800.4128248688066,3811.0606725364451,3821.7085202040798,3832.3563678717182,3843.0042155393567,3853.6520632069914,3864.2999108746299,3874.9477585422683,3885.5956062099103,3896.2434538775487,3906.8913015451872,3917.5391492128256,3928.186996880464,3938.8348445481024,3949.4826922157408,3960.1305398833792,3970.778387551014,3981.4262352186561,3992.0740828862909,4002.7219305539329,4013.3697782215677,4024.0176258892097,4034.6654735568518,4045.3133212244866,4055.9611688921286,4066.6090165597634,4077.2568642274055,4087.9047118950402,4098.5525595626823,4109.2004072303171,4119.8482548979518,4130.4961025655939,4141.1439502332287,4151.7917979008707,4162.4396455685055,4173.0874932361548,4183.7353409037896,4194.3831885714317],[3728.8192757142824,3735.973067988336,3743.1268602623895,3750.2806525364394,3757.434444810493,3764.5882370845466,3771.7420293585965,3778.89582163265,3786.0496139067036,3793.2034061807572,3800.3571984548071,3807.5109907288643,3814.6647830029142,3821.8185752769677,3828.9723675510177,3836.1261598250676,3843.2799520991175,3850.4337443731711,3857.5875366472246,3864.7413289212782,3871.8951211953317,3879.0489134693853,3886.2027057434389,3893.3564980174888,3900.5102902915423,3907.6640825655959,3914.8178748396458,3921.9716671136994,3929.1254593877529,3936.2792516617992,3943.4330439358528,3950.5868362099063,3957.7406284839599,3964.8944207580134,3972.048213032067,3979.2020053061206,3986.3557975801741,3993.5095898542277,4000.663382128274,4007.8171744023275,4014.9709666763811,4022.1247589504273,4029.2785512244809,4036.4323434985345,4043.586135772588,4050.7399280466416,4057.8937203206951,4065.047512594756,4072.2013048688095,4079.3550971428631],[3784.9998985714265,3788.6596354518952,3792.3193723323602,3795.9791092128289,3799.638846093294,3803.2985829737627,3806.9583198542241,3810.6180567346928,3814.2777936151615,3817.9375304956266,3821.5972673760916,3825.257004256564,3828.916741137029,3832.5764780174941,3836.2362148979591,3839.8959517784242,3843.5556886588929,3847.215425539358,3850.8751624198267,3854.5348993002917,3858.1946361807604,3861.8543730612291,3865.5141099416942,3869.1738468221629,3872.8335837026279,3876.4933205830966,3880.1530574635617,3883.8127943440268,3887.4725312244918,3891.1322681049569,3894.792004985422,3898.4517418658943,3902.1114787463594,3905.7712156268244,3909.4309525072895,3913.0906893877545,3916.7504262682196,3920.4101631486847,3924.069900029157,3927.7296369096221,3931.3893737900944,3935.0491106705522,3938.7088475510172,3942.3685844314896,3946.0283213119546,3949.6880581924197,3953.3477950728848,3957.0075319533571,3960.6672688338222,3964.3270057142872],[3841.1805214285705,3841.3462029154507,3841.5118844023309,3841.6775658892111,3841.8432473760913,3842.0089288629752,3842.1746103498517,3842.3402918367356,3842.5059733236158,3842.671654810496,3842.8373362973725,3843.0030177842564,3843.1686992711402,3843.3343807580204,3843.500062244897,3843.6657437317772,3843.8314252186574,3843.9971067055376,3844.1627881924178,3844.328469679298,3844.4941511661818,3844.6598326530657,3844.8255141399459,3844.9911956268261,3845.1568771137063,3845.3225586005865,3845.4882400874703,3845.6539215743469,3845.8196030612235,3845.9852845481073,3846.1509660349839,3846.3166475218677,3846.4823290087443,3846.6480104956281,3846.8136919825047,3846.9793734693885,3847.1450549562651,3847.3107364431489,3847.4764179300328,3847.6420994169093,3847.8077809037932,3847.9734623906697,3848.1391438775536,3848.3048253644301,3848.470506851314,3848.6361883381905,3848.8018698250744,3848.967551311951,3849.1332327988348,3849.2989142857186],[3897.3611442857109,3894.0327703790063,3890.7043964723016,3887.3760225655969,3884.0476486588923,3880.719274752184,3877.3909008454757,3874.0625269387747,3870.73415303207,3867.4057791253654,3864.0774052186571,3860.7490313119524,3857.4206574052478,3854.0922834985431,3850.7639095918348,3847.4355356851302,3844.1071617784219,3840.7787878717172,3837.4504139650126,3834.1220400583079,3830.7936661516032,3827.4652922448986,3824.1369183381939,3820.8085444314893,3817.480170524781,3814.1517966180763,3810.8234227113717,3807.495048804667,3804.1666748979551,3800.8383009912504,3797.5099270845458,3794.1815531778411,3790.8531792711365,3787.5248053644318,3784.1964314577199,3780.8680575510152,3777.5396836443106,3774.2113097376059,3770.8829358309085,3767.5545619242039,3764.2261880174919,3760.8978141107873,3757.5694402040826,3754.241066297378,3750.9126923906733,3747.5843184839614,3744.2559445772567,3740.9275706705521,3737.5991967638474,3734.2708228571428],[3953.541767142855,3946.7193378425618,3939.8969085422723,3933.0744792419791,3926.2520499416896,3919.4296206413965,3912.6071913410997,3905.7847620408138,3898.9623327405243,3892.1399034402311,3885.317474139938,3878.4950448396485,3871.672615539359,3864.8501862390658,3858.0277569387727,3851.2053276384795,3844.38289833819,3837.5604690378968,3830.7380397376073,3823.9156104373142,3817.0931811370283,3810.2707518367351,3803.4483225364456,3796.6258932361525,3789.8034639358593,3782.9810346355735,3776.1586053352803,3769.3361760349871,3762.513746734694,3755.6913174344008,3748.8688881341077,3742.0464588338218,3735.2240295335287,3728.4016002332355,3721.5791709329424,3714.7567416326492,3707.9343123323561,3701.1118830320702,3694.289453731777,3687.4670244314912,3680.644595131198,3673.8221658309049,3666.9997365306117,3660.1773072303185,3653.3548779300254,3646.5324486297395,3639.7100193294464,3632.8875900291532,3626.0651607288601,3619.2427314285742],[4009.722389999999,3999.405905306121,3989.089420612243,3978.772935918365,3968.4564512244906,3958.1399665306126,3947.8234818367309,3937.5069971428566,3927.1905124489786,3916.8740277551005,3906.5575430612225,3896.2410583673482,3885.9245736734701,3875.6080889795921,3865.2916042857105,3854.9751195918325,3844.6586348979581,3834.3421502040801,3824.0256655102021,3813.7091808163241,3803.3926961224424,3793.0762114285644,3782.75972673469,3772.443242040812,3762.1267573469304,3751.810272653056,3741.4937879591816,3731.1773032653,3720.8608185714183,3710.544333877544,3700.2278491836623,3689.911364489788,3679.5948797959136,3669.2783951020319,3658.9619104081648,3648.6454257142905,3638.3289410204088,3628.0124563265344,3617.6959716326455,3607.3794869387712,3597.0630022448895,3586.7465175510079,3576.4300328571335,3566.1135481632591,3555.7970634693775,3545.4805787755031,3535.1640940816214,3524.8476093877616,3514.5311246938873,3504.2146400000056],[4065.9030128571394,4052.0924727696765,4038.2819326822137,4024.4713925947508,4010.6608525072879,3996.8503124198251,3983.0397723323549,3969.2292322448957,3955.4186921574328,3941.6081520699699,3927.7976119825034,3913.9870718950442,3900.1765318075813,3886.3659917201185,3872.5554516326483,3858.7449115451855,3844.9343714577226,3831.1238313702597,3817.3132912827969,3803.502751195334,3789.6922111078638,3775.881671020401,3762.0711309329417,3748.2605908454716,3734.4500507580087,3720.6395106705459,3706.828970583083,3693.0184304956201,3679.2078904081573,3665.3973503206944,3651.5868102332242,3637.7762701457614,3623.9657300582985,3610.1551899708356,3596.3446498833873,3582.5341097959245,3568.7235697084543,3554.9130296209914,3541.1024895335213,3527.2919494460584,3513.4814093585956,3499.6708692711254,3485.8603291836625,3472.0497890961997,3458.2392490087368,3444.4287089212739,3430.6181688338111,3416.8076287463628,3402.9970886588999,3389.186548571437],[4122.0836357142871,4104.7790402332357,4087.474444752188,4070.1698492711366,4052.8652537900889,4035.5606583090375,4018.2560628279862,4000.9514673469384,3983.6468718658907,3966.3422763848394,3949.037680903788,3931.7330854227439,3914.4284899416889,3897.1238944606412,3879.8192989795862,3862.5147034985384,3845.2101080174871,3827.9055125364393,3810.6009170553916,3793.2963215743403,3775.9917260932925,3758.6871306122484,3741.3825351311971,3724.0779396501457,3706.7733441690943,3689.4687486880503,3672.1641532069989,3654.8595577259475,3637.5549622448962,3620.2503667638448,3602.9457712827934,3585.6411758017493,3568.336580320698,3551.0319848396466,3533.7273893586025,3516.4227938775512,3499.1181983965071,3481.8136029154557,3464.5090074344043,3447.204411953353,3429.8998164723016,3412.5952209912502,3395.2906255101989,3377.9860300291548,3360.6814345481034,3343.3768390670521,3326.0722435860007,3308.7676481049639,3291.4630526239125,3274.1584571428612],[4178.2642585714275,4157.4656076967913,4136.666956822155,4115.8683059475225,4095.0696550728862,4074.27100419825,4053.4723533236102,4032.6737024489776,4011.875051574345,3991.0764006997088,3970.2777498250725,3949.4790989504363,3928.6804480758001,3907.8817972011639,3887.083146326524,3866.2844954518914,3845.4858445772552,3824.687193702619,3803.8885428279827,3783.0898919533502,3762.2912410787176,3741.4925902040777,3720.6939393294451,3699.8952884548125,3679.0966375801727,3658.2979867055401,3637.4993358309075,3616.7006849562677,3595.9020340816278,3575.1033832069952,3554.3047323323553,3533.5060814577228,3512.7074305830902,3491.9087797084503,3471.1101288338177,3450.3114779591851,3429.5128270845526,3408.7141762099127,3387.9155253352801,3367.1168744606402,3346.3182235860077,3325.5195727113678,3304.7209218367279,3283.9222709620954,3263.1236200874628,3242.3249692128229,3221.5263183381903,3200.727667463565,3179.9290165889252,3159.1303657142926],[4234.4448814285715,4210.1521751603505,4185.8594688921294,4161.5667626239083,4137.2740563556872,4112.9813500874661,4088.6886438192378,4064.3959375510203,4040.1032312827992,4015.8105250145782,3991.5178187463534,3967.2251124781396,3942.9324062099186,3918.6396999416975,3894.3469936734728,3870.0542874052517,3845.7615811370306,3821.4688748688095,3797.1761686005884,3772.8834623323673,3748.5907560641426,3724.2980497959215,3700.0053435277005,3675.7126372594721,3651.419930991251,3627.1272247230299,3602.8345184548089,3578.5418121865878,3554.2491059183667,3529.9563996501456,3505.6636933819245,3481.3709871137034,3457.0782808454824,3432.785574577254,3408.4928683090402,3384.2001620408191,3359.907455772598,3335.614749504377,3311.3220432361486,3287.0293369679275,3262.7366306997064,3238.4439244314854,3214.1512181632643,3189.8585118950432,3165.5658056268148,3141.2730993585938,3116.9803930903727,3092.6876868221589,3068.3949805539378,3044.1022742857167],[4290.6255042857156,4262.838742623906,4235.0519809621001,4207.2652193002905,4179.4784576384845,4151.6916959766786,4123.9049343148654,4096.1181726530631,4068.3314109912535,4040.5446493294476,4012.757887667638,3984.9711260058357,3957.1843643440297,3929.3976026822238,3901.6108410204106,3873.8240793586046,3846.0373176967951,3818.2505560349891,3790.4637943731796,3762.6770327113773,3734.8902710495604,3707.1035093877508,3679.3167477259485,3651.5299860641389,3623.7432244023294,3595.9564627405271,3568.1697010787175,3540.3829394169079,3512.5961777550983,3484.8094160932887,3457.0226544314864,3429.2358927696769,3401.4491311078673,3373.662369446065,3345.8756077842554,3318.0888461224458,3290.3020844606435,3262.5153227988339,3234.7285611370244,3206.9417994752148,3179.1550378134125,3151.3682761515956,3123.5815144897933,3095.7947528279838,3068.0079911661742,3040.2212295043719,3012.4344678425623,2984.64770618076,2956.8609445189577,2929.0741828571481],[4346.806127142856,4315.5253100874615,4284.2444930320707,4252.9636759766763,4221.6828589212819,4190.4020418658874,4159.1212248104894,4127.8404077551022,4096.5595906997078,4065.2787736443133,4033.9979565889189,4002.7171395335317,3971.4363224781409,3940.1555054227465,3908.8746883673484,3877.593871311954,3846.3130542565632,3815.0322372011688,3783.7514201457743,3752.4706030903835,3721.1897860349854,3689.9089689795874,3658.6281519241966,3627.3473348688058,3596.0665178134077,3564.7857007580169,3533.5048837026261,3502.224066647228,3470.94324959183,3439.6624325364392,3408.3816154810484,3377.1007984256503,3345.8199813702595,3314.5391643148687,3283.2583472594779,3251.9775302040798,3220.696713148689,3189.4158960932982,3158.1350790379001,3126.8542619825093,3095.5734449271113,3064.2926278717132,3033.0118108163224,3001.7309937609243,2970.4501767055335,2939.1693596501427,2907.8885425947446,2876.6077255393611,2845.3269084839703,2814.0460914285723],[4402.9867499999964,4368.2118775510171,4333.4370051020378,4298.6621326530585,4263.8872602040792,4229.1123877550999,4194.337515306117,4159.5626428571413,4124.787770408162,4090.0128979591827,4055.2380255101998,4020.4631530612278,3985.6882806122485,3950.9134081632692,3916.1385357142863,3881.363663265307,3846.5887908163277,3811.8139183673484,3777.0390459183691,3742.2641734693898,3707.4893010204032,3672.7144285714239,3637.9395561224446,3603.1646836734653,3568.389811224486,3533.6149387755067,3498.8400663265274,3464.0651938775482,3429.2903214285689,3394.5154489795896,3359.7405765306103,3324.965704081631,3290.1908316326517,3255.4159591836724,3220.6410867346931,3185.8662142857138,3151.0913418367345,3116.3164693877552,3081.5415969387759,3046.7667244897966,3011.9918520408173,2977.2169795918307,2942.4421071428515,2907.6672346938722,2872.8923622448929,2838.1174897959136,2803.3426173469343,2768.5677448979623,2733.792872448983,2699.0180000000037]],"type":"surface","x":[32.100000000000001,32.66122448979592,33.222448979591839,33.783673469387757,34.344897959183676,34.906122448979595,35.467346938775513,36.028571428571432,36.589795918367351,37.151020408163269,37.712244897959181,38.2734693877551,38.834693877551018,39.395918367346937,39.957142857142856,40.518367346938774,41.079591836734693,41.640816326530611,42.20204081632653,42.763265306122449,43.324489795918367,43.885714285714286,44.446938775510205,45.008163265306123,45.569387755102042,46.130612244897961,46.691836734693879,47.253061224489798,47.814285714285717,48.375510204081635,48.936734693877554,49.497959183673473,50.059183673469391,50.62040816326531,51.181632653061229,51.742857142857147,52.304081632653066,52.865306122448985,53.426530612244896,53.987755102040815,54.548979591836734,55.110204081632652,55.671428571428571,56.232653061224489,56.793877551020408,57.355102040816327,57.916326530612245,58.477551020408164,59.038775510204083,59.600000000000001],"y":[13.1,13.27142857142857,13.442857142857143,13.614285714285714,13.785714285714285,13.957142857142857,14.128571428571428,14.299999999999999,14.471428571428572,14.642857142857142,14.814285714285713,14.985714285714286,15.157142857142857,15.328571428571429,15.5,15.671428571428571,15.842857142857142,16.014285714285712,16.185714285714287,16.357142857142858,16.528571428571428,16.699999999999999,16.87142857142857,17.042857142857144,17.214285714285715,17.385714285714286,17.557142857142857,17.728571428571428,17.899999999999999,18.071428571428569,18.242857142857144,18.414285714285715,18.585714285714285,18.757142857142856,18.928571428571427,19.100000000000001,19.271428571428572,19.442857142857143,19.614285714285714,19.785714285714285,19.957142857142856,20.128571428571426,20.300000000000001,20.471428571428572,20.642857142857142,20.814285714285713,20.985714285714288,21.157142857142858,21.328571428571429,21.5],"opacity":0.69999999999999996,"frame":null},{"x":[39.100000000000001,39.5,40.299999999999997,36.700000000000003,39.299999999999997,38.899999999999999,39.200000000000003,41.100000000000001,38.600000000000001,34.600000000000001,36.600000000000001,38.700000000000003,42.5,34.399999999999999,46,37.799999999999997,37.700000000000003,35.899999999999999,38.200000000000003,38.799999999999997,35.299999999999997,40.600000000000001,40.5,37.899999999999999,40.5,39.5,37.200000000000003,39.5,40.899999999999999,36.399999999999999,39.200000000000003,38.799999999999997,42.200000000000003,37.600000000000001,39.799999999999997,36.5,40.799999999999997,36,44.100000000000001,37,39.600000000000001,41.100000000000001,36,42.299999999999997,39.600000000000001,40.100000000000001,35,42,34.5,41.399999999999999,39,40.600000000000001,36.5,37.600000000000001,35.700000000000003,41.299999999999997,37.600000000000001,41.100000000000001,36.399999999999999,41.600000000000001,35.5,41.100000000000001,35.899999999999999,41.799999999999997,33.5,39.700000000000003,39.600000000000001,45.799999999999997,35.5,42.799999999999997,40.899999999999999,37.200000000000003,36.200000000000003,42.100000000000001,34.600000000000001,42.899999999999999,36.700000000000003,35.100000000000001,37.299999999999997,41.299999999999997,36.299999999999997,36.899999999999999,38.299999999999997,38.899999999999999,35.700000000000003,41.100000000000001,34,39.600000000000001,36.200000000000003,40.799999999999997,38.100000000000001,40.299999999999997,33.100000000000001,43.200000000000003,35,41,37.700000000000003,37.799999999999997,37.899999999999999,39.700000000000003,38.600000000000001,38.200000000000003,38.100000000000001,43.200000000000003,38.100000000000001,45.600000000000001,39.700000000000003,42.200000000000003,39.600000000000001,42.700000000000003,38.600000000000001,37.299999999999997,35.700000000000003,41.100000000000001,36.200000000000003,37.700000000000003,40.200000000000003,41.399999999999999,35.200000000000003,40.600000000000001,38.799999999999997,41.5,39,44.100000000000001,38.5,43.100000000000001,36.799999999999997,37.5,38.100000000000001,41.100000000000001,35.600000000000001,40.200000000000003,37,39.700000000000003,40.200000000000003,40.600000000000001,32.100000000000001,40.700000000000003,37.299999999999997,39,39.200000000000003,36.600000000000001,36,37.799999999999997,36,41.5,46.100000000000001,50,48.700000000000003,50,47.600000000000001,46.5,45.399999999999999,46.700000000000003,43.299999999999997,46.799999999999997,40.899999999999999,49,45.5,48.399999999999999,45.799999999999997,49.299999999999997,42,49.200000000000003,46.200000000000003,48.700000000000003,50.200000000000003,45.100000000000001,46.5,46.299999999999997,42.899999999999999,46.100000000000001,47.799999999999997,48.200000000000003,50,47.299999999999997,42.799999999999997,45.100000000000001,59.600000000000001,49.100000000000001,48.399999999999999,42.600000000000001,44.399999999999999,44,48.700000000000003,42.700000000000003,49.600000000000001,45.299999999999997,49.600000000000001,50.5,43.600000000000001,45.5,50.5,44.899999999999999,45.200000000000003,46.600000000000001,48.5,45.100000000000001,50.100000000000001,46.5,45,43.799999999999997,45.5,43.200000000000003,50.399999999999999,45.299999999999997,46.200000000000003,45.700000000000003,54.299999999999997,45.799999999999997,49.799999999999997,49.5,43.5,50.700000000000003,47.700000000000003,46.399999999999999,48.200000000000003,46.5,46.399999999999999,48.600000000000001,47.5,51.100000000000001,45.200000000000003,45.200000000000003,49.100000000000001,52.5,47.399999999999999,50,44.899999999999999,50.799999999999997,43.399999999999999,51.299999999999997,47.5,52.100000000000001,47.5,52.200000000000003,45.5,49.5,44.5,50.799999999999997,49.399999999999999,46.899999999999999,48.399999999999999,51.100000000000001,48.5,55.899999999999999,47.200000000000003,49.100000000000001,46.799999999999997,41.700000000000003,53.399999999999999,43.299999999999997,48.100000000000001,50.5,49.799999999999997,43.5,51.5,46.200000000000003,55.100000000000001,48.799999999999997,47.200000000000003,46.799999999999997,50.399999999999999,45.200000000000003,49.899999999999999,46.5,50,51.299999999999997,45.399999999999999,52.700000000000003,45.200000000000003,46.100000000000001,51.299999999999997,46,51.299999999999997,46.600000000000001,51.700000000000003,47,52,45.899999999999999,50.5,50.299999999999997,58,46.399999999999999,49.200000000000003,42.399999999999999,48.5,43.200000000000003,50.600000000000001,46.700000000000003,52,50.5,49.5,46.399999999999999,52.799999999999997,40.899999999999999,54.200000000000003,42.5,51,49.700000000000003,47.5,47.600000000000001,52,46.899999999999999,53.5,49,46.200000000000003,50.899999999999999,45.5,50.899999999999999,50.799999999999997,50.100000000000001,49,51.5,49.799999999999997,48.100000000000001,51.399999999999999,45.700000000000003,50.700000000000003,42.5,52.200000000000003,45.200000000000003,49.299999999999997,50.200000000000003,45.600000000000001,51.899999999999999,46.799999999999997,45.700000000000003,55.799999999999997,43.5,49.600000000000001,50.799999999999997,50.200000000000003],"y":[18.699999999999999,17.399999999999999,18,19.300000000000001,20.600000000000001,17.800000000000001,19.600000000000001,17.600000000000001,21.199999999999999,21.100000000000001,17.800000000000001,19,20.699999999999999,18.399999999999999,21.5,18.300000000000001,18.699999999999999,19.199999999999999,18.100000000000001,17.199999999999999,18.899999999999999,18.600000000000001,17.899999999999999,18.600000000000001,18.899999999999999,16.699999999999999,18.100000000000001,17.800000000000001,18.899999999999999,17,21.100000000000001,20,18.5,19.300000000000001,19.100000000000001,18,18.399999999999999,18.5,19.699999999999999,16.899999999999999,18.800000000000001,19,17.899999999999999,21.199999999999999,17.699999999999999,18.899999999999999,17.899999999999999,19.5,18.100000000000001,18.600000000000001,17.5,18.800000000000001,16.600000000000001,19.100000000000001,16.899999999999999,21.100000000000001,17,18.199999999999999,17.100000000000001,18,16.199999999999999,19.100000000000001,16.600000000000001,19.399999999999999,19,18.399999999999999,17.199999999999999,18.899999999999999,17.5,18.5,16.800000000000001,19.399999999999999,16.100000000000001,19.100000000000001,17.199999999999999,17.600000000000001,18.800000000000001,19.399999999999999,17.800000000000001,20.300000000000001,19.5,18.600000000000001,19.199999999999999,18.800000000000001,18,18.100000000000001,17.100000000000001,18.100000000000001,17.300000000000001,18.899999999999999,18.600000000000001,18.5,16.100000000000001,18.5,17.899999999999999,20,16,20,18.600000000000001,18.899999999999999,17.199999999999999,20,17,19,16.5,20.300000000000001,17.699999999999999,19.5,20.699999999999999,18.300000000000001,17,20.5,17,18.600000000000001,17.199999999999999,19.800000000000001,17,18.5,15.9,19,17.600000000000001,18.300000000000001,17.100000000000001,18,17.899999999999999,19.199999999999999,18.5,18.5,17.600000000000001,17.5,17.5,20.100000000000001,16.5,17.899999999999999,17.100000000000001,17.199999999999999,15.5,17,16.800000000000001,18.699999999999999,18.600000000000001,18.399999999999999,17.800000000000001,18.100000000000001,17.100000000000001,18.5,13.199999999999999,16.300000000000001,14.1,15.199999999999999,14.5,13.5,14.6,15.300000000000001,13.4,15.4,13.699999999999999,16.100000000000001,13.699999999999999,14.6,14.6,15.699999999999999,13.5,15.199999999999999,14.5,15.1,14.300000000000001,14.5,14.5,15.800000000000001,13.1,15.1,15,14.300000000000001,15.300000000000001,15.300000000000001,14.199999999999999,14.5,17,14.800000000000001,16.300000000000001,13.699999999999999,17.300000000000001,13.6,15.699999999999999,13.699999999999999,16,13.699999999999999,15,15.9,13.9,13.9,15.9,13.300000000000001,15.800000000000001,14.199999999999999,14.1,14.4,15,14.4,15.4,13.9,15,14.5,15.300000000000001,13.800000000000001,14.9,13.9,15.699999999999999,14.199999999999999,16.800000000000001,16.199999999999999,14.199999999999999,15,15,15.6,15.6,14.800000000000001,15,16,14.199999999999999,16.300000000000001,13.800000000000001,16.399999999999999,14.5,15.6,14.6,15.9,13.800000000000001,17.300000000000001,14.4,14.199999999999999,14,17,15,17.100000000000001,14.5,16.100000000000001,14.699999999999999,15.699999999999999,15.800000000000001,14.6,14.4,16.5,15,17,15.5,15,16.100000000000001,14.699999999999999,15.800000000000001,14,15.1,15.199999999999999,15.9,15.199999999999999,16.300000000000001,14.1,16,16.199999999999999,13.699999999999999,14.300000000000001,15.699999999999999,14.800000000000001,16.100000000000001,17.899999999999999,19.5,19.199999999999999,18.699999999999999,19.800000000000001,17.800000000000001,18.199999999999999,18.199999999999999,18.899999999999999,19.899999999999999,17.800000000000001,20.300000000000001,17.300000000000001,18.100000000000001,17.100000000000001,19.600000000000001,20,17.800000000000001,18.600000000000001,18.199999999999999,17.300000000000001,17.5,16.600000000000001,19.399999999999999,17.899999999999999,19,18.399999999999999,19,17.800000000000001,20,16.600000000000001,20.800000000000001,16.699999999999999,18.800000000000001,18.600000000000001,16.800000000000001,18.300000000000001,20.699999999999999,16.600000000000001,19.899999999999999,19.5,17.5,19.100000000000001,17,17.899999999999999,18.5,17.899999999999999,19.600000000000001,18.699999999999999,17.300000000000001,16.399999999999999,19,17.300000000000001,19.699999999999999,17.300000000000001,18.800000000000001,16.600000000000001,19.899999999999999,18.800000000000001,19.399999999999999,19.5,16.5,17,19.800000000000001,18.100000000000001,18.199999999999999,19,18.699999999999999],"z":[3750,3800,3250,3450,3650,3625,4675,3200,3800,4400,3700,3450,4500,3325,4200,3400,3600,3800,3950,3800,3800,3550,3200,3150,3950,3250,3900,3300,3900,3325,4150,3950,3550,3300,4650,3150,3900,3100,4400,3000,4600,3425,3450,4150,3500,4300,3450,4050,2900,3700,3550,3800,2850,3750,3150,4400,3600,4050,2850,3950,3350,4100,3050,4450,3600,3900,3550,4150,3700,4250,3700,3900,3550,4000,3200,4700,3800,4200,3350,3550,3800,3500,3950,3600,3550,4300,3400,4450,3300,4300,3700,4350,2900,4100,3725,4725,3075,4250,2925,3550,3750,3900,3175,4775,3825,4600,3200,4275,3900,4075,2900,3775,3350,3325,3150,3500,3450,3875,3050,4000,3275,4300,3050,4000,3325,3500,3500,4475,3425,3900,3175,3975,3400,4250,3400,3475,3050,3725,3000,3650,4250,3475,3450,3750,3700,4000,4500,5700,4450,5700,5400,4550,4800,5200,4400,5150,4650,5550,4650,5850,4200,5850,4150,6300,4800,5350,5700,5000,4400,5050,5000,5100,5650,4600,5550,5250,4700,5050,6050,5150,5400,4950,5250,4350,5350,3950,5700,4300,4750,5550,4900,4200,5400,5100,5300,4850,5300,4400,5000,4900,5050,4300,5000,4450,5550,4200,5300,4400,5650,4700,5700,5800,4700,5550,4750,5000,5100,5200,4700,5800,4600,6000,4750,5950,4625,5450,4725,5350,4750,5600,4600,5300,4875,5550,4950,5400,4750,5650,4850,5200,4925,4875,4625,5250,4850,5600,4975,5500,5500,4700,5500,4575,5500,5000,5950,4650,5500,4375,5850,6000,4925,4850,5750,5200,5400,3500,3900,3650,3525,3725,3950,3250,3750,4150,3700,3800,3775,3700,4050,3575,4050,3300,3700,3450,4400,3600,3400,2900,3800,3300,4150,3400,3800,3700,4550,3200,4300,3350,4100,3600,3900,3850,4800,2700,4500,3950,3650,3550,3500,3675,4450,3400,4300,3250,3675,3325,3950,3600,4050,3350,3450,3250,4050,3800,3525,3950,3650,3650,4000,3400,3775,4100,3775],"type":"scatter3d","mode":"markers","marker":{"color":"black","size":3,"line":{"color":"rgba(255,127,14,1)"}},"error_y":{"color":"rgba(255,127,14,1)"},"error_x":{"color":"rgba(255,127,14,1)"},"line":{"color":"rgba(255,127,14,1)"},"frame":null}],"highlight":{"on":"plotly_click","persistent":false,"dynamic":false,"selectize":false,"opacityDim":0.20000000000000001,"selected":{"opacity":1},"debounce":0},"shinyEvents":["plotly_hover","plotly_click","plotly_selected","plotly_relayout","plotly_brushed","plotly_brushing","plotly_clickannotation","plotly_doubleclick","plotly_deselect","plotly_afterplot","plotly_sunburstclick"],"base_url":"https://plot.ly"},"evals":[],"jsHooks":[]}</script>
+</div>
+</div>
+</div>
+</div>
+</section>
+<section id="is-the-interaction-worth-keeping" class="slide level2">
+<h2>Is the Interaction Worth Keeping?</h2>
+<div style="font-size:15pt">
+<div class="fragment">
+<p>Again, we’re comparing the two models:</p>
+<p><span class="math display">\[\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &amp;\beta_1 \cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right)\\ \text{ and }\\ \mathbb{E}\left[\text{body mass}\right] = \beta_0 + &amp;\beta_1 \cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right) +\\
+&amp;\beta_3\cdot\left(\text{bill length}\right)\left(\text{bill depth}\right)
+\end{align}}\]</span></p>
+</div>
+<div class="fragment">
+<p>The hypotheses are:</p>
+<p><span class="math display">\[\begin{array}{l} H_0: \text{The simpler (more parsimonious) model suffices}\\ H_a: \text{The model including the interaction is a significant improvement}\end{array}\]</span></p>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="sourceCode cell-code" id="cb6"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb6-1"><a href=""></a><span class="fu">anova</span>(<span class="fu">extract_fit_engine</span>(bl_main_fit), <span class="fu">extract_fit_engine</span>(bl_int_fit)) <span class="sc">|&gt;</span></span>
+<span id="cb6-2"><a href=""></a>  <span class="fu">tidy</span>() <span class="sc">|&gt;</span></span>
+<span id="cb6-3"><a href=""></a>  <span class="fu">mutate</span>(<span class="at">p.value =</span> <span class="fu">fmt_p</span>(p.value)) <span class="sc">|&gt;</span></span>
+<span id="cb6-4"><a href=""></a>  <span class="fu">kable</span>(<span class="at">digits =</span> <span class="dv">2</span>) <span class="sc">|&gt;</span></span>
+<span id="cb6-5"><a href=""></a>  <span class="fu">kable_styling</span>(<span class="at">font_size =</span> <span class="dv">16</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<table class="table table-hover table-striped caption-top" data-quarto-postprocess="true" style="font-size: 16px; margin-left: auto; margin-right: auto;">
+<thead>
+<tr class="header">
+<th style="text-align: left;" data-quarto-table-cell-role="th">term</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">df.residual</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">rss</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">df</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">sumsq</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">statistic</th>
+<th style="text-align: left;" data-quarto-table-cell-role="th">p.value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">..y ~ bill_length_mm + bill_depth_mm</td>
+<td style="text-align: right;">330</td>
+<td style="text-align: right;">114633409</td>
+<td style="text-align: right;">--</td>
+<td style="text-align: right;">--</td>
+<td style="text-align: right;">--</td>
+<td style="text-align: left;">--</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">..y ~ bill_length_mm + bill_depth_mm + bill_length_mm_x_bill_depth_mm</td>
+<td style="text-align: right;">329</td>
+<td style="text-align: right;">84173822</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">30459587</td>
+<td style="text-align: right;">119.05</td>
+<td style="text-align: left;">&lt; 0.001</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+</div>
+<div class="fragment">
+<p>This interaction has a single coefficient, and the evidence looks convincing: <span class="math inline">\(p\)</span>-value of &lt; 0.001, and <span class="math inline">\(R^2\)</span> rising from about 0.467 to 0.609. We had a reason for the hypothesis, and the data agree. (Also, with just one extra term, the nested model test is equivalent to the simple t-test on the interaction term.)</p>
+</div>
+<div class="fragment">
+<p>…but before we believe it, we should ask: <strong>what else could be producing this?</strong></p>
+</div>
+</div>
+</section>
+<section id="hold-on-what-about-species" class="slide level2">
+<h2>Hold On – What About Species?</h2>
+<div style="font-size:15pt">
+<div class="fragment">
+<p>We’ve seen that species differ in body mass <em>and</em> in bill shape. What happens to our interaction when we account for <code>species</code>?</p>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="sourceCode cell-code" id="cb7" data-code-line-numbers="|3-5|5|10-13|12-13|5,12|"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href=""></a>bls_main_fit <span class="ot">&lt;-</span> <span class="fu">workflow</span>() <span class="sc">|&gt;</span></span>
+<span id="cb7-2"><a href=""></a>  <span class="fu">add_model</span>(lr_spec) <span class="sc">|&gt;</span></span>
+<span id="cb7-3"><a href=""></a>  <span class="fu">add_recipe</span>(<span class="fu">recipe</span>(body_mass_g <span class="sc">~</span> bill_length_mm <span class="sc">+</span> bill_depth_mm <span class="sc">+</span> species,</span>
+<span id="cb7-4"><a href=""></a>                    <span class="at">data =</span> penguins) <span class="sc">|&gt;</span></span>
+<span id="cb7-5"><a href=""></a>               <span class="fu">step_dummy</span>(species)) <span class="sc">|&gt;</span></span>
+<span id="cb7-6"><a href=""></a>  <span class="fu">fit</span>(penguins)</span>
+<span id="cb7-7"><a href=""></a></span>
+<span id="cb7-8"><a href=""></a>bls_int_fit <span class="ot">&lt;-</span> <span class="fu">workflow</span>() <span class="sc">|&gt;</span></span>
+<span id="cb7-9"><a href=""></a>  <span class="fu">add_model</span>(lr_spec) <span class="sc">|&gt;</span></span>
+<span id="cb7-10"><a href=""></a>  <span class="fu">add_recipe</span>(<span class="fu">recipe</span>(body_mass_g <span class="sc">~</span> bill_length_mm <span class="sc">+</span> bill_depth_mm <span class="sc">+</span> species,</span>
+<span id="cb7-11"><a href=""></a>                    <span class="at">data =</span> penguins) <span class="sc">|&gt;</span></span>
+<span id="cb7-12"><a href=""></a>               <span class="fu">step_dummy</span>(species) <span class="sc">|&gt;</span></span>
+<span id="cb7-13"><a href=""></a>               <span class="fu">step_interact</span>(<span class="sc">~</span> bill_length_mm<span class="sc">:</span>bill_depth_mm)) <span class="sc">|&gt;</span></span>
+<span id="cb7-14"><a href=""></a>  <span class="fu">fit</span>(penguins)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+</div>
+</div>
+</section>
+<section id="hold-on-what-about-species-1" class="slide level2">
+<h2>Hold On – What About Species?</h2>
+<div style="font-size:14pt">
+<p>We’ve seen that species differ in body mass <em>and</em> in bill shape. What happens to our interaction when we account for <code>species</code>?</p>
+<div class="fragment">
+<p>Similarly, we’re comparing the two models:</p>
+<p><span class="math display">\[\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &amp;\beta_1 \cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right) +\\ &amp; \beta_3\cdot\left(\text{species_Chinstrap}\right) + \beta_4\cdot\left(\text{species_Gentoo}\right)\\ \text{ and }\\ \mathbb{E}\left[\text{body mass}\right] = \beta_0 + &amp;\beta_1 \cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right) +\\
+&amp; \beta_3\cdot\left(\text{species_Chinstrap}\right) + \beta_4\cdot\left(\text{species_Gentoo}\right) +\\
+&amp;\beta_5\cdot\left(\text{bill length}\right)\left(\text{bill depth}\right)
+\end{align}}\]</span></p>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="sourceCode cell-code" id="cb8"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href=""></a><span class="fu">anova</span>(<span class="fu">extract_fit_engine</span>(bls_main_fit), <span class="fu">extract_fit_engine</span>(bls_int_fit)) <span class="sc">|&gt;</span></span>
+<span id="cb8-2"><a href=""></a>  <span class="fu">tidy</span>() <span class="sc">|&gt;</span></span>
+<span id="cb8-3"><a href=""></a>  <span class="fu">mutate</span>(<span class="at">p.value =</span> <span class="fu">fmt_p</span>(p.value)) <span class="sc">|&gt;</span></span>
+<span id="cb8-4"><a href=""></a>  <span class="fu">kable</span>(<span class="at">digits =</span> <span class="dv">3</span>) <span class="sc">|&gt;</span></span>
+<span id="cb8-5"><a href=""></a>  <span class="fu">kable_styling</span>(<span class="at">font_size =</span> <span class="dv">16</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<table class="table table-hover table-striped caption-top" data-quarto-postprocess="true" style="font-size: 16px; margin-left: auto; margin-right: auto;">
+<thead>
+<tr class="header">
+<th style="text-align: left;" data-quarto-table-cell-role="th">term</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">df.residual</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">rss</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">df</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">sumsq</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">statistic</th>
+<th style="text-align: left;" data-quarto-table-cell-role="th">p.value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">..y ~ bill_length_mm + bill_depth_mm + species_Chinstrap + species_Gentoo</td>
+<td style="text-align: right;">328</td>
+<td style="text-align: right;">36521674</td>
+<td style="text-align: right;">--</td>
+<td style="text-align: right;">--</td>
+<td style="text-align: right;">--</td>
+<td style="text-align: left;">--</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">..y ~ bill_length_mm + bill_depth_mm + species_Chinstrap + species_Gentoo + bill_length_mm_x_bill_depth_mm</td>
+<td style="text-align: right;">327</td>
+<td style="text-align: right;">36162160</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">359513.7</td>
+<td style="text-align: right;">3.251</td>
+<td style="text-align: left;">0.072</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+</div>
+<div class="fragment">
+<p>Once the base model accounts for <code>species</code> differences, <span class="math inline">\(p\)</span>-value updated from &lt; 0.001 to 0.072. Much of the apparent bill length-bill depth interaction was <em>species in disguise</em>: the three species form three separate clusters, and a product term can mimic that structure.</p>
+</div>
+<div class="fragment">
+<p>An interaction that looks real in a model which <em>omits</em> an important grouping variable may not survive once we include it. A <em>reason</em> for a hypothesis isn’t enough on its own – we still need to ask what else could explain what we see.</p>
+</div>
+</div>
+</section>
+<section id="mini-summary-numerical-numerical-interactions" class="slide level2">
+<h2>Mini-Summary: Numerical-Numerical Interactions</h2>
+<div style="font-size:18pt">
+<ul>
+<li class="fragment">Interactions between two numerical variables investigate whether the effect of a unit increase in one numerical predictor depends on the value of the other</li>
+<li class="fragment">The result of including such an interaction is a <strong>warped surface</strong> – holding one numerical predictor constant gives a <em>straight line</em> in the other, but the slope of that line changes with the value we hold fixed</li>
+<li class="fragment">We implement it with <code>step_interact()</code> – no dummy variables needed – and the interaction is a single coefficient</li>
+<li class="fragment">These are the most delicate interactions to interpret. We’ll take our time with them next time</li>
+</ul>
+</div>
+</section>
+<section id="waitwhat-about-interactions-between-more-than-two-predictors" class="slide level2">
+<h2>Wait…What About Interactions Between More than Two Predictors???</h2>
+<div class="fragment">
+<div class="columns">
+<div class="column" style="width:25%;">
+
+</div><div class="column" style="width:50%;">
+<center>
+<div style="transform: scale(0.65); transform-origin: top center; height: 380px;">
+<blockquote class="twitter-tweet">
+<p lang="en" dir="ltr">
+Sup. It's a dirty job, but someone's gotta provide plausible and defensible rationales for nonmonotonic interactions. <a href="http://t.co/arCeYeK9Ot">pic.twitter.com/arCeYeK9Ot</a>
+</p>
+— Research Wahlberg (<span class="citation" data-cites="ResearchMark">@ResearchMark</span>) <a href="https://twitter.com/ResearchMark/status/527489859636985857?ref_src=twsrc%5Etfw">October 29, 2014</a>
+</blockquote>
+<script async="" src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>
+</div>
+</center>
+</div><div class="column" style="width:25%;">
+
+</div>
+</div>
+</div>
+</section>
+<section id="what-should-we-do-in-the-statistical-learning-setting" class="slide level2">
+<h2>What Should We Do in the Statistical Learning Setting?</h2>
+<div style="font-size:16pt">
+<div class="fragment">
+<p><strong>Hypothesize first.</strong> Use subject-matter knowledge to propose a short list of interactions <em>before</em> looking at the data you’ll fit the model to. If we go looking for interactions in the same data we use to test them, the <span class="math inline">\(p\)</span>-values no longer mean what they claim.</p>
+</div>
+<div class="fragment">
+<p><strong>Implement carefully.</strong> <code>step_dummy()</code> first, then <code>step_interact()</code>. Use <code>starts_with()</code> to select all of a categorical variable’s dummy columns.</p>
+</div>
+<div class="fragment">
+<p><strong>Test the set.</strong> A categorical interaction with several levels brings several coefficients. Evaluate them together with a nested model test.</p>
+</div>
+<div class="fragment">
+<p><strong>Keep lower-order terms.</strong> If an interaction stays, its component terms stay.</p>
+</div>
+<div class="fragment">
+<p><strong>Ask what else could explain it.</strong> An interaction can be standing in for a grouping variable we’ve left out.</p>
+</div>
+<div class="fragment">
+<p><strong>Don’t interpret the coefficients one at a time.</strong> Once an interaction is in the model, the coefficients on its component terms mean something different than they did before. That’s our focus for next time.</p>
+</div>
+</div>
+</section>
+<section id="your-turn" class="slide level2">
+<h2>Your Turn!</h2>
+<div style="font-size:17pt">
+<div class="fragment">
+<p>If time permits, return to the penguins:</p>
+</div>
+<ol type="1">
+<li class="fragment">Fit a model of <code>body_mass_g</code> using <code>flipper_length_mm</code> and <code>sex</code>, including an interaction between them. Before looking at the <span class="math inline">\(p\)</span>-value, write down what you’d expect and why. Does the data agree?</li>
+<li class="fragment">In the model that includes <code>species</code> and <code>year</code> (as a category), is there evidence that the species gap in body mass changes from year to year? Which interaction type is this?</li>
+<li class="fragment">Choose two numerical predictors that you think might interact. Write <em>one sentence</em> justifying the interaction, and then fit the model and test it. Does it survive when you add <code>species</code>?</li>
+<li class="fragment">A model includes <code>species</code>, <code>sex</code>, and <code>flipper_length_mm</code>, plus all three pairwise interactions between them. <em>Before</em> fitting it, count how many <span class="math inline">\(\beta\)</span>-coefficients you expect. Then check.</li>
+</ol>
+</div>
+</section>
+<section id="machine-learning-reminders" class="slide level2">
+<h2>Machine Learning Reminders</h2>
+<div style="font-size:16pt">
+<div class="fragment">
+<p>We’ve defined the machine learning setting to be one where we come to our modeling scenarios from an exploratory standpoint and where our primary goal is <em>prediction</em>.</p>
+</div>
+<div class="fragment">
+<p><strong>The Data:</strong> We’re using data collected on emergency medical response times, and our objective is to predict how long an EMS team will take to arrive on the scene of an emergency, from the instant a 911 call is placed.</p>
+</div>
+<div class="fragment">
+<p><strong>Today’s Focus:</strong> Which relationships in the EMS data might depend on <em>another</em> predictor – and does allowing for that improve our predictions?</p>
+</div>
+<div class="fragment">
+<p>We’ll split the data in <em>exactly</em> the same way as always:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb9"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href=""></a><span class="fu">set.seed</span>(<span class="dv">11252026</span>)</span>
+<span id="cb9-2"><a href=""></a></span>
+<span id="cb9-3"><a href=""></a>data_splits <span class="ot">&lt;-</span> <span class="fu">initial_validation_split</span>(ems, <span class="at">prop =</span> <span class="fu">c</span>(<span class="fl">0.8</span>, <span class="fl">0.15</span>))</span>
+<span id="cb9-4"><a href=""></a></span>
+<span id="cb9-5"><a href=""></a>train <span class="ot">&lt;-</span> <span class="fu">training</span>(data_splits)</span>
+<span id="cb9-6"><a href=""></a>validation <span class="ot">&lt;-</span> <span class="fu">validation</span>(data_splits)</span>
+<span id="cb9-7"><a href=""></a>test <span class="ot">&lt;-</span> <span class="fu">testing</span>(data_splits)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+</div>
+<div class="fragment">
+<p>The <code>test</code> set stays locked away, and we explore using only the <code>train</code>ing data.</p>
+</div>
+</div>
+</section>
+<section id="does-the-cost-of-a-mile-depend-on-context" class="slide level2">
+<h2>Does the Cost of a Mile Depend on Context?</h2>
+<div style="font-size:15pt">
+<div class="fragment">
+<p>Distance is the strongest single predictor of response time. But is a mile of distance the <em>same</em> in a rural area as it is in a city? Hypotheses are cheap in the machine learning setting, so let’s look. (These are <span class="math inline">\(4{,}000\)</span> randomly chosen calls from <code>train</code>; the lines use <em>all</em> of <code>train</code>.)</p>
+</div>
+<div class="fragment">
+<div class="cell" data-layout-align="center">
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure>
+<p><img data-src="20d_InteractionsInModels_files/figure-revealjs/unnamed-chunk-26-1.png" class="quarto-figure quarto-figure-center" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+</div>
+<div class="fragment">
+<p>The lines aren’t parallel. We can think of reasons why: urban miles involve signals, intersections, and congestion; rural miles are open road. The same reasoning suggests other candidates – <code>road_type</code>, <code>traffic_index</code>, and <code>precip_type</code> all plausibly change how quickly a unit covers a mile.</p>
+</div>
+</div>
+</section>
+<section id="interactions-in-a-recipe" class="slide level2">
+<h2>Interactions in a Recipe</h2>
+<div style="font-size:14pt">
+<div class="fragment">
+<p>We start with our usual recipe, stopping after <code>step_dummy()</code>. Each candidate model then adds its own <code>step_interact()</code> and a final <code>step_zv()</code>:</p>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="sourceCode cell-code" id="cb10"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb10-1"><a href=""></a>base_rec <span class="ot">&lt;-</span> <span class="fu">recipe</span>(</span>
+<span id="cb10-2"><a href=""></a>  response_time_min <span class="sc">~</span> distance_mi <span class="sc">+</span> priority <span class="sc">+</span> station_units <span class="sc">+</span></span>
+<span id="cb10-3"><a href=""></a>    active_incidents <span class="sc">+</span> short_crew <span class="sc">+</span> road_type <span class="sc">+</span> precip_type <span class="sc">+</span></span>
+<span id="cb10-4"><a href=""></a>    call_type <span class="sc">+</span> zone <span class="sc">+</span> staffing_model <span class="sc">+</span> day_of_week <span class="sc">+</span> hour <span class="sc">+</span> traffic_index,</span>
+<span id="cb10-5"><a href=""></a>  <span class="at">data =</span> train) <span class="sc">|&gt;</span></span>
+<span id="cb10-6"><a href=""></a>  <span class="fu">step_impute_median</span>(traffic_index) <span class="sc">|&gt;</span></span>
+<span id="cb10-7"><a href=""></a>  <span class="fu">step_num2factor</span>(hour, <span class="at">transform =</span> \(x) x <span class="sc">+</span> <span class="dv">1</span>,</span>
+<span id="cb10-8"><a href=""></a>                  <span class="at">levels =</span> <span class="fu">as.character</span>(<span class="dv">0</span><span class="sc">:</span><span class="dv">23</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb10-9"><a href=""></a>  <span class="fu">step_unknown</span>(road_type, precip_type) <span class="sc">|&gt;</span></span>
+<span id="cb10-10"><a href=""></a>  <span class="fu">step_novel</span>(<span class="fu">all_nominal_predictors</span>()) <span class="sc">|&gt;</span></span>
+<span id="cb10-11"><a href=""></a>  <span class="fu">step_other</span>(<span class="fu">all_nominal_predictors</span>(), <span class="at">threshold =</span> <span class="fl">0.01</span>) <span class="sc">|&gt;</span></span>
+<span id="cb10-12"><a href=""></a>  <span class="fu">step_dummy</span>(<span class="fu">all_nominal_predictors</span>())</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="sourceCode cell-code" id="cb11"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href=""></a>zone_rec <span class="ot">&lt;-</span> base_rec <span class="sc">|&gt;</span></span>
+<span id="cb11-2"><a href=""></a>  <span class="fu">step_interact</span>(<span class="sc">~</span> distance_mi<span class="sc">:</span><span class="fu">starts_with</span>(<span class="st">"zone_"</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb11-3"><a href=""></a>  <span class="fu">step_zv</span>(<span class="fu">all_predictors</span>())</span>
+<span id="cb11-4"><a href=""></a></span>
+<span id="cb11-5"><a href=""></a>traffic_rec <span class="ot">&lt;-</span> base_rec <span class="sc">|&gt;</span></span>
+<span id="cb11-6"><a href=""></a>  <span class="fu">step_interact</span>(<span class="sc">~</span> distance_mi<span class="sc">:</span>traffic_index) <span class="sc">|&gt;</span></span>
+<span id="cb11-7"><a href=""></a>  <span class="fu">step_zv</span>(<span class="fu">all_predictors</span>())</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+</div>
+<div class="fragment">
+<p>The first is a categorical-numerical interaction and the second is numerical-numerical. Imputation and dummy variable creation happen <em>before</em> <code>step_interact()</code>, so the interaction is built from the final columns.</p>
+</div>
+</div>
+</section>
+<section id="comparing-candidate-interactions-on-the-validation-data" class="slide level2">
+<h2>Comparing Candidate Interactions on the Validation Data</h2>
+<div style="font-size:14pt">
+<div class="fragment">
+<p>We’ll build a recipe for each candidate – <em>distance</em> interacting with <code>zone</code>, <code>road_type</code>, <code>precip_type</code>, <code>traffic_index</code>, and <code>staffing_model</code> – plus one model that includes all five:</p>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="cell-output-display">
+<table class="table table-hover table-striped caption-top" data-quarto-postprocess="true" style="font-size: 18px; margin-left: auto; margin-right: auto;">
+<thead>
+<tr class="header">
+<th style="text-align: left;" data-quarto-table-cell-role="th">Model</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Coefficients</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Train RMSE</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Validation RMSE</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Change in Validation RMSE</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">No Interaction</td>
+<td style="text-align: right;">53</td>
+<td style="text-align: right;">1.6958</td>
+<td style="text-align: right;">1.7363</td>
+<td style="text-align: right;">0.0000</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Distance x Zone</td>
+<td style="text-align: right;">55</td>
+<td style="text-align: right;">1.6308</td>
+<td style="text-align: right;">1.6738</td>
+<td style="text-align: right;">-0.0625</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Distance x Road Type</td>
+<td style="text-align: right;">56</td>
+<td style="text-align: right;">1.6655</td>
+<td style="text-align: right;">1.7053</td>
+<td style="text-align: right;">-0.0309</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Distance x Precipitation</td>
+<td style="text-align: right;">57</td>
+<td style="text-align: right;">1.6749</td>
+<td style="text-align: right;">1.7153</td>
+<td style="text-align: right;">-0.0209</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Distance x Traffic</td>
+<td style="text-align: right;">54</td>
+<td style="text-align: right;">1.6821</td>
+<td style="text-align: right;">1.7240</td>
+<td style="text-align: right;">-0.0123</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Distance x Staffing</td>
+<td style="text-align: right;">55</td>
+<td style="text-align: right;">1.6484</td>
+<td style="text-align: right;">1.6883</td>
+<td style="text-align: right;">-0.0479</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">All Five</td>
+<td style="text-align: right;">65</td>
+<td style="text-align: right;">1.5745</td>
+<td style="text-align: right;">1.6152</td>
+<td style="text-align: right;">-0.1210</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+</div>
+<div class="fragment">
+<p>Every candidate improves the validation RMSE, but not by the same amount. The largest single improvement comes from <strong>Distance x Zone</strong>, and the smallest from <strong>Distance x Traffic</strong>. Including all five reduces validation RMSE from 1.736 to 1.615 – an improvement of about 7.0% (7.3 seconds) – at a cost of 12 additional coefficients.</p>
+</div>
+<div class="fragment">
+<p>These aren’t enormous gains – the other predictors in our model do a lot of the work – but the <em>hypothesized</em> interactions all helped.</p>
+</div>
+</div>
+</section>
+<section id="where-does-the-interaction-help" class="slide level2">
+<h2>Where Does the Interaction Help?</h2>
+<div style="font-size:15pt">
+<div class="fragment">
+<p>As we’ve seen previously, overall RMSE can hide <em>where</em> a model improved. Let’s compare the model without interactions to the model with the <em>distance-zone</em> interaction, within each zone of the <code>validation</code> data:</p>
+</div>
+<div class="fragment">
+<div class="cell">
+<div class="cell-output-display">
+<table class="table table-hover table-striped caption-top" data-quarto-postprocess="true" style="font-size: 16px; margin-left: auto; margin-right: auto;">
+<thead>
+<tr class="header">
+<th style="text-align: left;" data-quarto-table-cell-role="th">zone</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Calls</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">RMSE: No Interaction</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">RMSE: Distance x Zone</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Improvement</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">rural</td>
+<td style="text-align: right;">5241</td>
+<td style="text-align: right;">2.957</td>
+<td style="text-align: right;">2.915</td>
+<td style="text-align: right;">0.043</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">suburban</td>
+<td style="text-align: right;">9590</td>
+<td style="text-align: right;">1.376</td>
+<td style="text-align: right;">1.361</td>
+<td style="text-align: right;">0.015</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">urban</td>
+<td style="text-align: right;">15169</td>
+<td style="text-align: right;">1.321</td>
+<td style="text-align: right;">1.198</td>
+<td style="text-align: right;">0.123</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+</div>
+<div class="fragment">
+<p>The improvement isn’t spread evenly across the zones. A model that treats every mile the same is wrong in different ways in different places, and an interaction lets it correct for that.</p>
+</div>
+</div>
+</section>
+<section id="cautions-in-the-machine-learning-setting" class="slide level2">
+<h2>Cautions in the Machine Learning Setting</h2>
+<div style="font-size:16pt">
+<div class="fragment">
+<p><strong>Candidates multiply.</strong> Our recipe has <span class="math inline">\(13\)</span> predictors, so there are 78 possible two-way interactions. Propose a short list that you can <em>justify</em>, and let the validation data referee. There are other flexible modeling methods (which we may encounter later) that can search more effectively.</p>
+</div>
+<div class="fragment">
+<p><strong>The validation data are being used up.</strong> When we choose among many candidates using the same validation set, the winner’s score is a little optimistic. The <code>test</code> set stays locked until we’ve made our final choices.</p>
+</div>
+<div class="fragment">
+<p><strong>Weigh the gain against the cost.</strong> Every interaction adds coefficients. A tiny improvement in RMSE may not justify a much more complicated model.</p>
+</div>
+<div class="fragment">
+<p><strong>Order matters.</strong> Imputation and dummy variable creation come <em>before</em> <code>step_interact()</code>, and <code>step_zv()</code> should follow it (an interaction between a rare level and a numerical variable can end up constant).</p>
+</div>
+<div class="fragment">
+<p><strong>We aren’t interpreting here.</strong> In the machine learning setting, we keep an interaction because it improves predictions on data the model hasn’t seen – not because we can explain its coefficients.</p>
+</div>
+</div>
+</section>
+<section id="your-turn-1" class="slide level2">
+<h2>Your Turn!</h2>
+<div style="font-size:17pt">
+<div class="fragment">
+<p>If time permits, return to the EMS models:</p>
+</div>
+<ol type="1">
+<li class="fragment">Add <code>distance_mi</code> <span class="math inline">\(\times\)</span> <code>priority</code> (hint: <code>priority</code> is numeric in our recipe) to the comparison. Does it help?</li>
+<li class="fragment">Propose an interaction that <em>doesn’t</em> involve distance, and <em>write down why</em> before you fit it. Try <code>traffic_index</code> and <code>zone</code>. How does it compare to the distance interactions on the validation data?</li>
+<li class="fragment">Build a model that includes your two best interactions. Is it better than either alone?</li>
+<li class="fragment">Use the <code>validation</code> data to compare the model with no interactions to your best model <em>within</em> each <code>call_type</code>. Where does the interaction help the most?</li>
+</ol>
+</div>
+</section>
+<section id="summary" class="slide level2">
+<h2>Summary</h2>
+<div style="font-size:17pt">
+<div class="fragment">
+<p>An <strong>interaction</strong> lets the association between a predictor and the response <em>depend on another predictor</em>. It is another higher-order term: it lets our model do more than draw one straight line, while keeping the model linear in its coefficients. We implement interactions with <code>step_interact()</code> in a <em>recipe</em>, after any <code>step_dummy()</code> that creates the columns involved.</p>
+</div>
+<div class="fragment">
+<p><strong>In the <em>statistical learning</em> setting</strong>, we hypothesize interactions from subject-matter knowledge, <em>before</em> fitting. Categorical-categorical interactions allow a unique intercept for each combination of levels, categorical-numerical interactions allow a unique slope for each level, and numerical-numerical interactions allow a warped surface. Lower-order terms stay whenever the interaction does, we test the interaction terms as a <em>set</em>, and we ask what else could be producing an apparent interaction.</p>
+</div>
+<div class="fragment">
+<p><strong>In the <em>machine learning</em> setting</strong>, we hypothesized that the cost of a mile of distance depends on context, built recipes for several candidates, and let the validation data decide which earn their place – and checked <em>where</em> in the data they help.</p>
+</div>
+<div class="fragment">
+<p><strong>The common thread:</strong> An interaction is a claim about <em>how</em> two predictors work together. We should have a reason for it, check that the data support it, and be honest about how many we’ve tried.</p>
+</div>
+</div>
+</section>
+<section id="next-time" class="slide level2">
+<h2>Next Time…</h2>
+<center>
+<p><font size="120pt"><br> Interpreting Models With Interactions </font></p>
+</center>
+<div class="quarto-auto-generated-content">
+<div class="footer footer-default">
+
+</div>
+</div>
+</section>
+    </div>
+  </div>
+
+  <script>window.backupDefine = window.define; window.define = undefined;</script>
+  <script src="20d_InteractionsInModels_files/libs/revealjs/dist/reveal.js"></script>
+  <!-- reveal.js plugins -->
+  <script src="20d_InteractionsInModels_files/libs/revealjs/plugin/quarto-line-highlight/line-highlight.js"></script>
+  <script src="20d_InteractionsInModels_files/libs/revealjs/plugin/pdf-export/pdfexport.js"></script>
+  <script src="20d_InteractionsInModels_files/libs/revealjs/plugin/reveal-menu/menu.js"></script>
+  <script src="20d_InteractionsInModels_files/libs/revealjs/plugin/reveal-menu/quarto-menu.js"></script>
+  <script src="20d_InteractionsInModels_files/libs/revealjs/plugin/quarto-support/support.js"></script>
+  
+
+  <script src="20d_InteractionsInModels_files/libs/revealjs/plugin/notes/notes.js"></script>
+  <script src="20d_InteractionsInModels_files/libs/revealjs/plugin/search/search.js"></script>
+  <script src="20d_InteractionsInModels_files/libs/revealjs/plugin/zoom/zoom.js"></script>
+  <script src="20d_InteractionsInModels_files/libs/revealjs/plugin/math/math.js"></script>
+  <script>window.define = window.backupDefine; window.backupDefine = undefined;</script>
+
+  <script>
+
+      // Full list of configuration options available at:
+      // https://revealjs.com/config/
+      Reveal.initialize({
+'controlsAuto': true,
+'previewLinksAuto': false,
+'pdfSeparateFragments': false,
+'autoAnimateEasing': "ease",
+'autoAnimateDuration': 1,
+'autoAnimateUnmatched': true,
+'menu': {"side":"left","useTextContentForMissingTitles":true,"markers":false,"loadIcons":false,"custom":[{"title":"Tools","icon":"<i class=\"fas fa-gear\"></i>","content":"<ul class=\"slide-menu-items\">\n<li class=\"slide-tool-item active\" data-item=\"0\"><a href=\"#\" onclick=\"RevealMenuToolHandlers.fullscreen(event)\"><kbd>f</kbd> Fullscreen</a></li>\n<li class=\"slide-tool-item\" data-item=\"1\"><a href=\"#\" onclick=\"RevealMenuToolHandlers.speakerMode(event)\"><kbd>s</kbd> Speaker View</a></li>\n<li class=\"slide-tool-item\" data-item=\"2\"><a href=\"#\" onclick=\"RevealMenuToolHandlers.overview(event)\"><kbd>o</kbd> Slide Overview</a></li>\n<li class=\"slide-tool-item\" data-item=\"3\"><a href=\"#\" onclick=\"RevealMenuToolHandlers.togglePdfExport(event)\"><kbd>e</kbd> PDF Export Mode</a></li>\n<li class=\"slide-tool-item\" data-item=\"4\"><a href=\"#\" onclick=\"RevealMenuToolHandlers.keyboardHelp(event)\"><kbd>?</kbd> Keyboard Help</a></li>\n</ul>"}],"openButton":true},
+'smaller': true,
+ 
+        // Display controls in the bottom right corner
+        controls: false,
+
+        // Help the user learn the controls by providing hints, for example by
+        // bouncing the down arrow when they first encounter a vertical slide
+        controlsTutorial: false,
+
+        // Determines where controls appear, "edges" or "bottom-right"
+        controlsLayout: 'edges',
+
+        // Visibility rule for backwards navigation arrows; "faded", "hidden"
+        // or "visible"
+        controlsBackArrows: 'faded',
+
+        // Display a presentation progress bar
+        progress: true,
+
+        // Display the page number of the current slide
+        slideNumber: false,
+
+        // 'all', 'print', or 'speaker'
+        showSlideNumber: 'all',
+
+        // Add the current slide number to the URL hash so that reloading the
+        // page/copying the URL will return you to the same slide
+        hash: true,
+
+        // Start with 1 for the hash rather than 0
+        hashOneBasedIndex: false,
+
+        // Flags if we should monitor the hash and change slides accordingly
+        respondToHashChanges: true,
+
+        // Push each slide change to the browser history
+        history: true,
+
+        // Enable keyboard shortcuts for navigation
+        keyboard: true,
+
+        // Enable the slide overview mode
+        overview: true,
+
+        // Disables the default reveal.js slide layout (scaling and centering)
+        // so that you can use custom CSS layout
+        disableLayout: false,
+
+        // Vertical centering of slides
+        center: false,
+
+        // Enables touch navigation on devices with touch input
+        touch: true,
+
+        // Loop the presentation
+        loop: false,
+
+        // Change the presentation direction to be RTL
+        rtl: false,
+
+        // see https://revealjs.com/vertical-slides/#navigation-mode
+        navigationMode: 'linear',
+
+        // Randomizes the order of slides each time the presentation loads
+        shuffle: false,
+
+        // Turns fragments on and off globally
+        fragments: true,
+
+        // Flags whether to include the current fragment in the URL,
+        // so that reloading brings you to the same fragment position
+        fragmentInURL: false,
+
+        // Flags if the presentation is running in an embedded mode,
+        // i.e. contained within a limited portion of the screen
+        embedded: false,
+
+        // Flags if we should show a help overlay when the questionmark
+        // key is pressed
+        help: true,
+
+        // Flags if it should be possible to pause the presentation (blackout)
+        pause: true,
+
+        // Flags if speaker notes should be visible to all viewers
+        showNotes: false,
+
+        // Global override for autoplaying embedded media (null/true/false)
+        autoPlayMedia: null,
+
+        // Global override for preloading lazy-loaded iframes (null/true/false)
+        preloadIframes: null,
+
+        // Number of milliseconds between automatically proceeding to the
+        // next slide, disabled when set to 0, this value can be overwritten
+        // by using a data-autoslide attribute on your slides
+        autoSlide: 0,
+
+        // Stop auto-sliding after user input
+        autoSlideStoppable: true,
+
+        // Use this method for navigation when auto-sliding
+        autoSlideMethod: null,
+
+        // Specify the average time in seconds that you think you will spend
+        // presenting each slide. This is used to show a pacing timer in the
+        // speaker view
+        defaultTiming: null,
+
+        // Enable slide navigation via mouse wheel
+        mouseWheel: false,
+
+        // The display mode that will be used to show slides
+        display: 'block',
+
+        // Hide cursor if inactive
+        hideInactiveCursor: true,
+
+        // Time before the cursor is hidden (in ms)
+        hideCursorTime: 5000,
+
+        // Opens links in an iframe preview overlay
+        previewLinks: false,
+
+        // Transition style (none/fade/slide/convex/concave/zoom)
+        transition: 'none',
+
+        // Transition speed (default/fast/slow)
+        transitionSpeed: 'default',
+
+        // Transition style for full page slide backgrounds
+        // (none/fade/slide/convex/concave/zoom)
+        backgroundTransition: 'none',
+
+        // Number of slides away from the current that are visible
+        viewDistance: 3,
+
+        // Number of slides away from the current that are visible on mobile
+        // devices. It is advisable to set this to a lower number than
+        // viewDistance in order to save resources.
+        mobileViewDistance: 2,
+
+        // The "normal" size of the presentation, aspect ratio will be preserved
+        // when the presentation is scaled to fit different resolutions. Can be
+        // specified using percentage units.
+        width: 1050,
+
+        height: 700,
+
+        // Factor of the display size that should remain empty around the content
+        margin: 0.1,
+
+        math: {
+          mathjax: 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.0/MathJax.js',
+          config: 'TeX-AMS_HTML-full',
+          tex2jax: {
+            inlineMath: [['\\(','\\)']],
+            displayMath: [['\\[','\\]']],
+            balanceBraces: true,
+            processEscapes: false,
+            processRefs: true,
+            processEnvironments: true,
+            preview: 'TeX',
+            skipTags: ['script','noscript','style','textarea','pre','code'],
+            ignoreClass: 'tex2jax_ignore',
+            processClass: 'tex2jax_process'
+          },
+        },
+
+        // reveal.js plugins
+        plugins: [QuartoLineHighlight, PdfExport, RevealMenu, QuartoSupport,
+
+          RevealMath,
+          RevealNotes,
+          RevealSearch,
+          RevealZoom
+        ]
+      });
+    </script>
+    
+    <script>
+      // htmlwidgets need to know to resize themselves when slides are shown/hidden.
+      // Fire the "slideenter" event (handled by htmlwidgets.js) when the current
+      // slide changes (different for each slide format).
+      (function () {
+        // dispatch for htmlwidgets
+        function fireSlideEnter() {
+          const event = window.document.createEvent("Event");
+          event.initEvent("slideenter", true, true);
+          window.document.dispatchEvent(event);
+        }
+
+        function fireSlideChanged(previousSlide, currentSlide) {
+          fireSlideEnter();
+
+          // dispatch for shiny
+          if (window.jQuery) {
+            if (previousSlide) {
+              window.jQuery(previousSlide).trigger("hidden");
+            }
+            if (currentSlide) {
+              window.jQuery(currentSlide).trigger("shown");
+            }
+          }
+        }
+
+        // hookup for slidy
+        if (window.w3c_slidy) {
+          window.w3c_slidy.add_observer(function (slide_num) {
+            // slide_num starts at position 1
+            fireSlideChanged(null, w3c_slidy.slides[slide_num - 1]);
+          });
+        }
+
+      })();
+    </script>
+
+    <script id="quarto-html-after-body" type="application/javascript">
+    window.document.addEventListener("DOMContentLoaded", function (event) {
+      const toggleBodyColorMode = (bsSheetEl) => {
+        const mode = bsSheetEl.getAttribute("data-mode");
+        const bodyEl = window.document.querySelector("body");
+        if (mode === "dark") {
+          bodyEl.classList.add("quarto-dark");
+          bodyEl.classList.remove("quarto-light");
+        } else {
+          bodyEl.classList.add("quarto-light");
+          bodyEl.classList.remove("quarto-dark");
+        }
+      }
+      const toggleBodyColorPrimary = () => {
+        const bsSheetEl = window.document.querySelector("link#quarto-bootstrap");
+        if (bsSheetEl) {
+          toggleBodyColorMode(bsSheetEl);
+        }
+      }
+      toggleBodyColorPrimary();  
+      const tabsets =  window.document.querySelectorAll(".panel-tabset-tabby")
+      tabsets.forEach(function(tabset) {
+        const tabby = new Tabby('#' + tabset.id);
+      });
+      const isCodeAnnotation = (el) => {
+        for (const clz of el.classList) {
+          if (clz.startsWith('code-annotation-')) {                     
+            return true;
+          }
+        }
+        return false;
+      }
+      const onCopySuccess = function(e) {
+        // button target
+        const button = e.trigger;
+        // don't keep focus
+        button.blur();
+        // flash "checked"
+        button.classList.add('code-copy-button-checked');
+        var currentTitle = button.getAttribute("title");
+        button.setAttribute("title", "Copied!");
+        let tooltip;
+        if (window.bootstrap) {
+          button.setAttribute("data-bs-toggle", "tooltip");
+          button.setAttribute("data-bs-placement", "left");
+          button.setAttribute("data-bs-title", "Copied!");
+          tooltip = new bootstrap.Tooltip(button, 
+            { trigger: "manual", 
+              customClass: "code-copy-button-tooltip",
+              offset: [0, -8]});
+          tooltip.show();    
+        }
+        setTimeout(function() {
+          if (tooltip) {
+            tooltip.hide();
+            button.removeAttribute("data-bs-title");
+            button.removeAttribute("data-bs-toggle");
+            button.removeAttribute("data-bs-placement");
+          }
+          button.setAttribute("title", currentTitle);
+          button.classList.remove('code-copy-button-checked');
+        }, 1000);
+        // clear code selection
+        e.clearSelection();
+      }
+      const getTextToCopy = function(trigger) {
+          const codeEl = trigger.previousElementSibling.cloneNode(true);
+          for (const childEl of codeEl.children) {
+            if (isCodeAnnotation(childEl)) {
+              childEl.remove();
+            }
+          }
+          return codeEl.innerText;
+      }
+      const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+        text: getTextToCopy
+      });
+      clipboard.on('success', onCopySuccess);
+      if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+        // For code content inside modals, clipBoardJS needs to be initialized with a container option
+        // TODO: Check when it could be a function (https://github.com/zenorocha/clipboard.js/issues/860)
+        const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+          text: getTextToCopy,
+          container: window.document.getElementById('quarto-embedded-source-code-modal')
+        });
+        clipboardModal.on('success', onCopySuccess);
+      }
+        var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+        var mailtoRegex = new RegExp(/^mailto:/);
+          var filterRegex = new RegExp('/' + window.location.host + '/');
+        var isInternal = (href) => {
+            return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+        }
+        // Inspect non-navigation links and adorn them if external
+     	var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+        for (var i=0; i<links.length; i++) {
+          const link = links[i];
+          if (!isInternal(link.href)) {
+            // undo the damage that might have been done by quarto-nav.js in the case of
+            // links that we want to consider external
+            if (link.dataset.originalHref !== undefined) {
+              link.href = link.dataset.originalHref;
+            }
+          }
+        }
+      function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+        const config = {
+          allowHTML: true,
+          maxWidth: 500,
+          delay: 100,
+          arrow: false,
+          appendTo: function(el) {
+              return el.closest('section.slide') || el.parentElement;
+          },
+          interactive: true,
+          interactiveBorder: 10,
+          theme: 'light-border',
+          placement: 'bottom-start',
+        };
+        if (contentFn) {
+          config.content = contentFn;
+        }
+        if (onTriggerFn) {
+          config.onTrigger = onTriggerFn;
+        }
+        if (onUntriggerFn) {
+          config.onUntrigger = onUntriggerFn;
+        }
+          config['offset'] = [0,0];
+          config['maxWidth'] = 700;
+        window.tippy(el, config); 
+      }
+      const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+      for (var i=0; i<noterefs.length; i++) {
+        const ref = noterefs[i];
+        tippyHover(ref, function() {
+          // use id or data attribute instead here
+          let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+          try { href = new URL(href).hash; } catch {}
+          const id = href.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note) {
+            return note.innerHTML;
+          } else {
+            return "";
+          }
+        });
+      }
+      const findCites = (el) => {
+        const parentEl = el.parentElement;
+        if (parentEl) {
+          const cites = parentEl.dataset.cites;
+          if (cites) {
+            return {
+              el,
+              cites: cites.split(' ')
+            };
+          } else {
+            return findCites(el.parentElement)
+          }
+        } else {
+          return undefined;
+        }
+      };
+      var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+      for (var i=0; i<bibliorefs.length; i++) {
+        const ref = bibliorefs[i];
+        const citeInfo = findCites(ref);
+        if (citeInfo) {
+          tippyHover(citeInfo.el, function() {
+            var popup = window.document.createElement('div');
+            citeInfo.cites.forEach(function(cite) {
+              var citeDiv = window.document.createElement('div');
+              citeDiv.classList.add('hanging-indent');
+              citeDiv.classList.add('csl-entry');
+              var biblioDiv = window.document.getElementById('ref-' + cite);
+              if (biblioDiv) {
+                citeDiv.innerHTML = biblioDiv.innerHTML;
+              }
+              popup.appendChild(citeDiv);
+            });
+            return popup.innerHTML;
+          });
+        }
+      }
+    });
+    </script>
+    
+
+</body></html>

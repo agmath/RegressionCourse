@@ -1,0 +1,1587 @@
+---
+title: "Interpreting Models with Interactions"
+author: Dr. Gilbert
+format:
+  revealjs:
+    smaller: true
+date: today
+date-format: long
+theme: serif
+incremental: true
+---
+
+```{r global-options, include=FALSE}
+library(tidyverse)
+library(tidymodels)
+library(palmerpenguins)
+library(patchwork)
+library(kableExtra)
+library(marginaleffects)
+tidymodels_prefer()
+
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+
+# Two penguins are missing all of their measurements and eleven more are missing `sex`.
+# We set those aside so that every model today is fit to the same penguins.
+penguins <- palmerpenguins::penguins |>
+  mutate(flipper_length_mm = as.numeric(flipper_length_mm),
+         body_mass_g = as.numeric(body_mass_g)) |>
+  drop_na(body_mass_g, flipper_length_mm, bill_length_mm, bill_depth_mm, sex, year)
+
+ems <- read_csv("https://raw.githubusercontent.com/agmath/RegressionCourse/refs/heads/main/Updated/ems_response_times.csv")
+
+options(kable_styling_bootstrap_options = c("hover", "striped"))
+options(knitr.kable.NA = "--")
+options(scipen = 999)
+
+# Helpers for formatting model output compactly on slides
+fmt_p <- function(p){
+  ifelse(is.na(p), "--", ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p)))
+}
+
+show_tidy <- function(fit, size = 15, conf.int = TRUE){
+  fit |>
+    tidy(conf.int = conf.int) |>
+    mutate(p.value = fmt_p(p.value)) |>
+    kable(digits = 3) |>
+    kable_styling(font_size = size)
+}
+
+# Helpers for pulling numbers out of tidy() output for inline text
+f0 <- function(x) sprintf("%.0f", x)
+f1 <- function(x) sprintf("%.1f", x)
+f2 <- function(x) sprintf("%.2f", x)
+f3 <- function(x) sprintf("%.3f", x)
+cf <- function(td, nm, what = "estimate") td[[what]][td$term == nm]
+
+nested_p <- function(small, big){
+  anova(extract_fit_engine(small), extract_fit_engine(big))$"Pr(>F)"[2]
+}
+
+# One model specification for the whole day
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+
+#Set ggplot base theme
+theme_set(theme_bw(base_size = 14))
+```
+
+```{css}
+code.sourceCode {
+  font-size: 1.3em;
+  /* or try font-size: xx-large; */
+}
+
+a {
+  color: purple;
+}
+
+a:link {
+  color: purple;
+}
+
+a:visited {
+  color: purple;
+}
+
+.noscroll pre code {
+  max-height: none !important;
+  overflow: visible;
+}
+```
+
+## The Highlights
+
+<div style="font-size:18pt">
+
++ How do we interpret models that include interactions -- and how do we *use* them?
+
+::::{.columns}
+
+:::{.column width="50%"}
+
++ The Statistical Learning Setting
+
+  + How does a coefficient's meaning change once an interaction is in the model?
+  + How do we find (and compare) the slopes in a categorical-numerical interaction?
+  + What do the *other* coefficients mean -- and how can centering help?
+  + How do we describe the gaps between groups when those gaps depend on another variable?
+  + What does a numerical-numerical interaction say about slopes, and does it make sense?
+  + Where does extrapolation hide in a model with interactions?
+
+:::
+
+:::{.column width="50%"}
+
++ The Machine Learning Setting
+
+  + Do our prediction intervals deliver in *every* zone?
+  + Do they deliver at *every* distance?
+
+:::
+
+::::
+
+</div>
+
+## Statistical Learning Reminders
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+We've defined the statistical learning setting to be one where we come to our modeling scenarios with a pre-determined model form and our primary goal is *inference* (interpretation).
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're back with the Palmer penguins -- body measurements for three species of penguin observed near Palmer Station, Antarctica. We're using the `r nrow(penguins)` penguins for which we have every measurement.
+
+:::
+
+:::{.fragment}
+
+```{r}
+penguins |>
+  select(body_mass_g, flipper_length_mm, bill_length_mm, bill_depth_mm, species, sex) |>
+  head() |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+**Objective:** Today we'll interpret the three models we built last time -- one for each type of interaction. We aren't proposing any new hypotheses today; the model forms are the ones from last time. Since this is the statistical learning setting, we use all `r nrow(penguins)` penguins.
+
+:::
+
+:::{.fragment}
+
+**Repeated Testing Disclaimer:** As one more reminder, we're using the `penguins` data each day for convenience. In reality, we'd propose a single model structure for any single study and corresponding data set -- otherwise, we're [*p-hacking* and engaging in unethical analyses](https://www.npr.org/sections/thesalt/2018/09/26/651849441/cornell-food-researchers-downfall-raises-larger-questions-for-science).
+
+:::
+
+</div>
+
+## Our Models From Last Time
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+# The tidymodels versions of last time's models
+fl_int_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ flipper_length_mm + species, data = penguins) |>
+               step_dummy(species) |>
+               step_interact(~ starts_with("species"):flipper_length_mm)) |>
+  fit(penguins)
+
+# The same models fit directly with lm(), which we need for {marginaleffects}
+fl_lm <- lm(body_mass_g ~ flipper_length_mm * species, data = penguins)
+ss_lm <- lm(body_mass_g ~ flipper_length_mm + species * sex, data = penguins)
+bl_lm <- lm(body_mass_g ~ bill_length_mm * bill_depth_mm, data = penguins)
+
+# Their additive counterparts
+fl_add_lm <- lm(body_mass_g ~ flipper_length_mm + species, data = penguins)
+ss_add_lm <- lm(body_mass_g ~ flipper_length_mm + species + sex, data = penguins)
+
+fl_td <- tidy(fl_lm, conf.int = TRUE)
+ss_td <- tidy(ss_lm, conf.int = TRUE)
+bl_td <- tidy(bl_lm, conf.int = TRUE)
+fl_add_td <- tidy(fl_add_lm, conf.int = TRUE)
+ss_add_td <- tidy(ss_add_lm, conf.int = TRUE)
+```
+
+:::{.fragment}
+
+**Categorical-Numerical:** flipper length and species, with an interaction between them
+
+$$\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &\beta_1\cdot\left(\text{flipper length}\right) + \beta_2\cdot\left(\text{speciesChinstrap}\right) + \beta_3\cdot\left(\text{speciesGentoo}\right) + \\
+&\beta_4\cdot\left(\text{flipper length}\right)\left(\text{speciesChinstrap}\right) +\\
+&\beta_5\cdot\left(\text{flipper length}\right)\left(\text{speciesGentoo}\right)
+\end{align}}$$
+
+:::
+
+:::{.fragment}
+
+**Categorical-Categorical:** flipper length, species and sex, with an interaction between species and sex
+
+$$\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &\beta_1\cdot\left(\text{flipper length}\right) + \beta_2\cdot\left(\text{speciesChinstrap}\right) + \beta_3\cdot\left(\text{speciesGentoo}\right) + \beta_4\cdot\left(\text{sexmale}\right) +\\
+&\beta_5\cdot\left(\text{speciesChinstrap}\right)\left(\text{sexmale}\right) +\\
+&\beta_6\cdot\left(\text{speciesGentoo}\right)\left(\text{sexmale}\right)
+\end{align}}$$
+
+:::
+
+:::{.fragment}
+
+**Numerical-Numerical:** bill length and bill depth, with an interaction between them
+
+$$\scriptsize{\begin{align}\mathbb{E}\left[\text{body mass}\right] = \beta_0 + &\beta_1 \cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right) +\\
+&\beta_3\cdot\left(\text{bill length}\right)\left(\text{bill depth}\right)
+\end{align}}$$
+
+:::
+
+</div>
+
+## Interpreting a Coefficient: A Template
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+Our template is still *units*, *direction and size*, *hedges*, *context*, and *uncertainty*. Interactions change what "the effect of a one-unit increase" means.
+
+:::
+
+:::{.fragment}
+
+**A Numerical Variable Without an Interaction:** We expect a one-[unit] increase in [explanatory variable] to be associated with a [increase/decrease] in average [response] of about [amount] [units], *holding the other explanatory variables fixed*. We are 95% confident that the change is between [lower] and [upper].
+
+:::
+
+:::{.fragment}
+
+**A Numerical Variable Involved in an Interaction:** The change associated with a one-[unit] increase in [explanatory variable] *depends on the level (or value) of the variable it interacts with*. For [level or value], we expect a one-[unit] increase in [explanatory variable] to be associated with a [increase/decrease] in average [response] of about [amount] [units], *holding the other explanatory variables fixed*. We are 95% confident that the change is between [lower] and [upper].
+
+:::
+
+:::{.fragment}
+
+**Notice:** With an interaction in the model, there is no single "effect of flipper length" to report. Every interpretation names *where* -- for which species, or at which value of the other variable -- we are standing.
+
+:::
+
+</div>
+
+## Same Variable, Different Story
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Here are the estimates from the model with flipper length and species entering *independently*, next to the estimates from the model with the interaction:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+full_join(fl_add_td |> select(term, `Without Interaction` = estimate),
+          fl_td |> select(term, `With Interaction` = estimate),
+          by = "term") |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+The flipper length coefficient changed from about $`r f2(cf(fl_add_td, "flipper_length_mm"))`$ to $`r f2(cf(fl_td, "flipper_length_mm"))`$, and the species coefficients changed *dramatically*. Nothing is wrong -- these coefficients now have **different meanings**. A coefficient answers a question defined by the *other terms in the model*, and an interaction changes those terms.
+
+:::
+
+:::{.fragment}
+
+Without the interaction, flipper length had *one* slope shared by every species. With it, the flipper length coefficient is the slope for the *baseline* species (Adelie) only.
+
+:::
+
+</div>
+
+## The Slope Depends on the Species
+
+<div style="font-size:13pt">
+
+```{r}
+fl_td |>
+  kable() |>
+  kable_styling(font_size = 14)
+```
+
+```{r}
+#| include: false
+
+b1 <- cf(fl_td, "flipper_length_mm")
+b4 <- cf(fl_td, "flipper_length_mm:speciesChinstrap")
+b5 <- cf(fl_td, "flipper_length_mm:speciesGentoo")
+```
+
+:::{.fragment}
+
+Write out the model separately for each species. For an Adelie penguin, both species dummy variables are $0$, so every term involving them drops out:
+
+$$\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{flipper length}\right)$$
+
+:::
+
+:::{.fragment}
+
+For a Gentoo penguin, the Gentoo dummy variable is $1$ and the Chinstrap dummy variable is $0$. Collecting the terms involving flipper length:
+
+$$\mathbb{E}\left[\text{body mass}\right] = \left(\beta_0 + \beta_3\right) + \left(\beta_1 + \beta_5\right)\cdot\left(\text{flipper length}\right)$$
+
+:::
+
+:::{.fragment}
+
+The slope for each species is the baseline slope, $\beta_1$, plus that species' *slope adjustment*:
+
+```{r}
+#| echo: false
+#| eval: true
+
+tibble(Species = c("Adelie", "Chinstrap", "Gentoo"),
+       Computation = c(f2(b1),
+                       paste(f2(b1), "+", f2(b4)),
+                       paste(f2(b1), "+", f2(b5))),
+       `Slope (g per mm)` = c(b1, b1 + b4, b1 + b5)) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+Gentoo penguins have a much steeper flipper length-to-body mass association than the other two species.
+
+:::
+
+</div>
+
+## Making Slopes Easy With `{marginaleffects}`
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+The `{marginaleffects}` package computes slopes (and their uncertainty) for us.
+
+:::
+
+:::{.fragment}
+
+As we saw with curved terms, `{marginaleffects}` needs a model whose formula it can read, so we use `lm()` directly. It's the same model -- the fitted coefficients and predictions are identical.
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+fl_lm <- lm(body_mass_g ~ flipper_length_mm * species, 
+            data = penguins)
+
+fl_slopes <- avg_slopes(fl_lm, variables = "flipper_length_mm", 
+                        by = "species") |>
+  as.data.frame()
+
+fl_slopes |>
+  select(species, estimate, 
+         conf.low, conf.high) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+fl_lm <- lm(body_mass_g ~ flipper_length_mm * species, data = penguins)
+
+fl_slopes <- avg_slopes(fl_lm, variables = "flipper_length_mm", by = "species") |>
+  as.data.frame()
+
+fl_slopes |>
+  select(species, estimate, conf.low, conf.high) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+These estimates match our hand calculations -- and we get *confidence intervals* for free. Each interval results in an interpretation. For example:
+
+> *For Gentoo penguins*, we expect a one millimeter increase in flipper length to be associated with an increase in average body mass of about `r f1(b1 + b5)` g. We are 95% confident that the increase is between `r f1(fl_slopes$conf.low[fl_slopes$species == "Gentoo"])` g and `r f1(fl_slopes$conf.high[fl_slopes$species == "Gentoo"])` g.
+
+:::
+
+</div>
+
+## Do the Slopes Really Differ?
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+# Chinstrap-vs-Gentoo slope difference, with an interval, by hand
+V <- vcov(fl_lm)
+w <- setNames(rep(0, length(coef(fl_lm))), names(coef(fl_lm)))
+w["flipper_length_mm:speciesChinstrap"] <- 1
+w["flipper_length_mm:speciesGentoo"] <- -1
+cg_est <- sum(w * coef(fl_lm))
+cg_se <- sqrt(drop(t(w) %*% V %*% w))
+cg_ci <- cg_est + c(-1, 1) * qt(0.975, df.residual(fl_lm)) * cg_se
+```
+
+:::{.fragment}
+
+The coefficients on the interaction terms *are* slope comparisons with the baseline species:
+
++ **Chinstrap vs Adelie:** the slope adjustment is about $`r f2(b4)`$ g per mm, with a $p$-value of `r fmt_p(cf(fl_td, "flipper_length_mm:speciesChinstrap", "p.value"))`. No convincing evidence that the two slopes differ
++ **Gentoo vs Adelie:** the slope adjustment is about $`r f2(b5)`$ g per mm, with a $p$-value of `r fmt_p(cf(fl_td, "flipper_length_mm:speciesGentoo", "p.value"))`. Gentoo's slope is steeper
+
+:::
+
+:::{.fragment}
+
+What about **Chinstrap vs Gentoo**? That comparison isn't in the table. We can get it by changing the baseline (as we did with categorical predictors) or by asking `{marginaleffects}` to compare all of the slopes in pairs:
+
+```{r}
+#| echo: true
+#| eval: true
+
+avg_slopes(fl_lm, variables = "flipper_length_mm", by = "species",
+           hypothesis = ~ pairwise) |>
+  as.data.frame() |>
+  select(hypothesis, estimate, conf.low, conf.high, p.value) |>
+  mutate(p.value = fmt_p(p.value)) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+**Careful:** the intervals for the Chinstrap and Gentoo slopes *overlap* (look at the previous slide), yet the interval for their *difference* runs from about $`r f1(-cg_ci[2])`$ to $`r f1(-cg_ci[1])`$ g per mm -- it excludes zero. Overlapping intervals don't mean "no difference." To compare two slopes, we need an interval or test *for the difference*.
+
+:::
+
+</div>
+
+## What Do the Intercept and Species Coefficients Mean Now?
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**Intercept:** The expected body mass of an *Adelie* penguin with a flipper length of $0$ mm: about $`r f1(cf(fl_td, "(Intercept)"))`$ g. A negative body mass is a clue that this isn't a statement about any penguin we've observed.
+
+:::
+
+:::{.fragment}
+
+**`speciesChinstrap` ($\displaystyle{\hat{\beta}_2 \approx `r f1(cf(fl_td, "speciesChinstrap"))` }$) and `speciesGentoo` ($\displaystyle{\hat{\beta}_3 \approx `r f1(cf(fl_td, "speciesGentoo"))` }$):** With an interaction involving flipper length in the model, a species coefficient is the difference in expected body mass between that species and Adelie *when flipper length is $0$ mm*. Our flippers range from `r min(penguins$flipper_length_mm)` mm to `r max(penguins$flipper_length_mm)` mm. These coefficients describe penguins that don't exist.
+
+:::
+
+:::{.fragment}
+
+**This is the same lesson as the intercept:** every coefficient on a variable that's involved in an interaction answers the corresponding question *at the point where the interacting variable equals zero*. If zero isn't a sensible value, the coefficient isn't a sensible number.
+
+:::
+
+:::{.fragment}
+
+We can't change how a regression model works, but we can change *where zero is*.
+
+:::
+
+</div>
+
+## Centering Moves "Zero" to Somewhere Useful
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+If we *center* flipper length -- subtract the mean from every value -- then a centered value of $0$ means "average flipper length." We add `step_center()` to the recipe, *before* the interaction is created:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+#| code-line-numbers: "|4|"
+
+cen_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ flipper_length_mm + species, data = penguins) |>
+               step_center(flipper_length_mm) |>
+               step_dummy(species) |>
+               step_interact(~ starts_with("species"):flipper_length_mm)) |>
+  fit(penguins)
+```
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+cen_td <- tidy(cen_fit, conf.int = TRUE)
+
+show_tidy(cen_fit, size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+The slopes haven't changed -- they were always about the *tilt* of each line. But the intercept and species coefficients have new meanings. At the average flipper length (`r f1(mean(penguins$flipper_length_mm))` mm), we expect a Chinstrap penguin to be about `r f1(abs(cf(cen_td, "species_Chinstrap")))` g *lighter* than an Adelie penguin (95% CI: `r f1(cf(cen_td, "species_Chinstrap", "conf.low"))` g to `r f1(cf(cen_td, "species_Chinstrap", "conf.high"))` g), and a Gentoo penguin to be about `r f1(cf(cen_td, "species_Gentoo"))` g *heavier* (95% CI: `r f1(cf(cen_td, "species_Gentoo", "conf.low"))` g to `r f1(cf(cen_td, "species_Gentoo", "conf.high"))` g).
+
+:::
+
+</div>
+
+## The Species Gap Depends on Flipper Length
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+With different slopes, the *gap* between species changes as flipper length changes. Let's predict across flipper lengths:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+gap_grid <- crossing(flipper_length_mm = c(190, 200, 210, 220),
+                     species = c("Adelie", "Chinstrap", "Gentoo"))
+
+gap_grid |>
+  bind_cols(fl_int_fit |> predict(gap_grid)) |>
+  pivot_wider(names_from = species, values_from = .pred) |>
+  mutate(`Gentoo - Adelie` = Gentoo - Adelie) |>
+  rename(`Flipper Length (mm)` = flipper_length_mm) |>
+  kable(digits = 0) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+The expected difference in body mass between Gentoo and Adelie penguins *grows* with flipper length. There is no single "Gentoo versus Adelie" difference to report -- a statement about the gap has to say *at which flipper length*.
+
+:::
+
+:::{.fragment}
+
+But look at the first row. At a flipper length of $190$ mm, the model says Gentoo penguins are *lighter* than Adelie penguins. Is that believable?
+
+:::
+
+</div>
+
+## Extrapolation Can Hide in an Interaction
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+obs_ranges <- penguins |>
+  group_by(species) |>
+  summarize(lo = min(flipper_length_mm),
+            hi = max(flipper_length_mm))
+
+line_grid <- crossing(flipper_length_mm = seq(min(penguins$flipper_length_mm) - 5,
+                                              max(penguins$flipper_length_mm) + 5,
+                                              length.out = 250),
+                      species = levels(penguins$species))
+
+line_preds <- fl_int_fit |>
+  augment(line_grid) |>
+  left_join(obs_ranges, by = "species") |>
+  mutate(observed = flipper_length_mm >= lo & flipper_length_mm <= hi)
+```
+
+:::{.fragment}
+
+Solid lines show where each species has data. Dashed lines show where the model is *extrapolating*:
+
+:::
+
+:::{.fragment}
+
+::::{.columns}
+
+:::{.column width="15%"}
+
+:::
+
+:::{.column width="70%"}
+
+```{r}
+#| fig.align: center
+#| fig.height: 4
+
+ggplot() +
+  geom_point(data = penguins,
+             aes(x = flipper_length_mm,
+                 y = body_mass_g,
+                 color = species),
+             alpha = 0.5) +
+  geom_line(data = line_preds,
+            aes(x = flipper_length_mm,
+                y = .pred,
+                color = species),
+            linetype = "dashed",
+            linewidth = 1) +
+  geom_line(data = line_preds |> filter(observed),
+            aes(x = flipper_length_mm,
+                y = .pred,
+                color = species),
+            linewidth = 1.75) +
+  labs(x = "Flipper Length (mm)",
+       y = "Body Mass (g)",
+       color = "Species")
+```
+
+:::
+
+:::{.column width="15%"}
+
+:::
+
+::::
+
+:::
+
+:::{.fragment}
+
+The smallest Gentoo flipper in our data is `r min(penguins$flipper_length_mm[penguins$species == "Gentoo"])` mm, and the largest Adelie flipper is `r max(penguins$flipper_length_mm[penguins$species == "Adelie"])` mm. The two species overlap across only a *narrow* band of flipper lengths. Where the lines cross, to the left of every Gentoo, is an extrapolation -- so the claim that Gentoo penguins are lighter at $190$ mm is not one we can support. **Compare species only where both have data.**
+
+:::
+
+</div>
+
+## Does `species` Matter At All? Test the Terms Together
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+`species` now shows up in *four* terms -- two species dummy variables and two interactions. Their individual $p$-values answer narrow questions. To ask whether species is associated with body mass *at all*, we test all four together with a nested model test:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+no_species_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(recipe(body_mass_g ~ flipper_length_mm, data = penguins)) |>
+  fit(penguins)
+
+anova(extract_fit_engine(no_species_fit), extract_fit_engine(fl_int_fit)) |>
+  tidy() |>
+  mutate(p.value = fmt_p(p.value)) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+The test has *four* extra terms (see `df`), and its $p$-value is `r fmt_p(nested_p(no_species_fit, fl_int_fit))`: overwhelming evidence that species is associated with body mass, in intercept, in slope, or both.
+
+:::
+
+:::{.fragment}
+
+Again, **different questions require different tests:** "is there a species association at all?" (all four terms), "does the *slope* differ across species?" (the two interaction terms, last time), and "does a particular species differ from the baseline?" (a single coefficient).
+
+:::
+
+</div>
+
+## Categorical-Categorical: The Sex Gap Depends on the Species
+
+<div style="font-size:13pt">
+
+```{r}
+#| include: false
+
+s_m <- cf(ss_td, "sexmale")
+s_cm <- cf(ss_td, "speciesChinstrap:sexmale")
+s_gm <- cf(ss_td, "speciesGentoo:sexmale")
+```
+
+:::{.fragment fragment-index=1}
+
+In the model with a species-sex interaction, the difference between male and female penguins is *not* a single number. *Holding flipper length fixed*:
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
++ **Adelie** (the baseline species): the male-female difference is $\beta_4$, about $`r f1(s_m)`$ g
++ **Chinstrap:** $\beta_4 + \beta_5 \approx `r f1(s_m)` + (`r f1(s_cm)`) = `r f1(s_m + s_cm)`$ g
++ **Gentoo:** $\beta_4 + \beta_6 \approx `r f1(s_m)` + `r f1(s_gm)` = `r f1(s_m + s_gm)`$ g
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment fragment-index=2}
+
+```{r}
+sf_fit <- workflow() |>
+  add_model(linear_reg()) |>
+  add_recipe(
+    recipe(body_mass_g ~ flipper_length_mm + species + sex, data = penguins) |>
+      step_dummy(species, sex) |>
+      step_interact(~ starts_with("species"):starts_with("sex"))
+  ) |>
+  fit(penguins)
+
+sf_fit |>
+  tidy() |>
+  kable() |>
+  kable_styling(font_size = 14)
+```
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Categorical-Categorical: The Sex Gap Depends on the Species
+
+<div style="font-size:13pt">
+
+```{r}
+#| include: false
+
+s_m <- cf(ss_td, "sexmale")
+s_cm <- cf(ss_td, "speciesChinstrap:sexmale")
+s_gm <- cf(ss_td, "speciesGentoo:sexmale")
+```
+
+In the model with a species-sex interaction, the difference between male and female penguins is *not* a single number. *Holding flipper length fixed*:
+
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.nonincremental}
+
++ **Adelie** (the baseline species): the male-female difference is $\beta_4$, about $`r f1(s_m)`$ g
++ **Chinstrap:** $\beta_4 + \beta_5 \approx `r f1(s_m)` + (`r f1(s_cm)`) = `r f1(s_m + s_cm)`$ g
++ **Gentoo:** $\beta_4 + \beta_6 \approx `r f1(s_m)` + `r f1(s_gm)` = `r f1(s_m + s_gm)`$ g
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+```{r}
+sf_fit <- workflow() |>
+  add_model(linear_reg()) |>
+  add_recipe(
+    recipe(body_mass_g ~ flipper_length_mm + species + sex, data = penguins) |>
+      step_dummy(species, sex) |>
+      step_interact(~ starts_with("species"):starts_with("sex"))
+  ) |>
+  fit(penguins)
+
+sf_fit |>
+  tidy() |>
+  kable() |>
+  kable_styling(font_size = 14)
+```
+
+:::
+
+::::
+
+`{marginaleffects}` will compute each of these -- with intervals:
+
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment fragment-index=8}
+
+```{r}
+#| echo: true
+#| eval: false
+
+ss_lm <- lm(body_mass_g ~ flipper_length_mm + species * sex, 
+            data = penguins)
+
+avg_comparisons(ss_lm, variables = "sex", by = "species") |>
+  as.data.frame() |>
+  select(species, estimate, conf.low, conf.high) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment fragment-index=8}
+
+```{r}
+#| echo: false
+#| eval: true
+
+ss_lm <- lm(body_mass_g ~ flipper_length_mm + species * sex, data = penguins)
+
+avg_comparisons(ss_lm, variables = "sex", by = "species") |>
+  as.data.frame() |>
+  select(species, estimate, conf.low, conf.high) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+For example: *For Chinstrap penguins with the same flipper length*, we expect males to be about `r f1(s_m + s_cm)` g heavier than females, on average. The gap is much smaller than for the other two species.
+
+:::
+
+</div>
+
+## One Gap Was Never Enough
+
+<div style="font-size:14pt">
+
+:::{.fragment}
+
+```{r}
+noint_fit <- workflow() |>
+  add_model(linear_reg()) |>
+  add_recipe(
+    recipe(body_mass_g ~ flipper_length_mm + species + sex, data = penguins) |>
+      step_dummy(species, sex)
+  ) |>
+  fit(penguins)
+
+noint_fit |>
+  tidy(conf.int = TRUE) |>
+  kable() |>
+  kable_styling(font_size = 14)
+```
+
+:::
+
+:::{.fragment}
+
+Without the interaction, the model reports a *single* sex coefficient: about $`r f1(cf(ss_add_td, "sexmale"))`$ g (95% CI: `r f1(cf(ss_add_td, "sexmale", "conf.low"))` g to `r f1(cf(ss_add_td, "sexmale", "conf.high"))` g). That number is a compromise between three different gaps, and it describes none of the species particularly well.
+
+:::
+
+:::{.fragment}
+
+```{r}
+sf_fit |>
+  tidy(conf.int=TRUE) |>
+  kable() |>
+  kable_styling(font_size = 14)
+```
+
+:::
+
+:::{.fragment}
+
+Which of the gaps *really* differ? The interaction coefficients are comparisons with the baseline gap:
+
++ **Chinstrap vs Adelie:** $`r f1(s_cm)`$ g, with a $p$-value of `r fmt_p(cf(ss_td, "speciesChinstrap:sexmale", "p.value"))`. Chinstrap's sex gap is *smaller* than Adelie's
++ **Gentoo vs Adelie:** $`r f1(s_gm)`$ g, with a $p$-value of `r fmt_p(cf(ss_td, "speciesGentoo:sexmale", "p.value"))`. No convincing evidence that Gentoo's gap differs from Adelie's
+
+:::
+
+:::{.fragment}
+
+So the picture isn't "every species has its own gap." Chinstrap penguins stand apart; Adelie and Gentoo look alike. The *set* of interaction terms mattered last time, but the individual terms tell us *where* the difference lives.
+
+:::
+
+</div>
+
+## The Same Interaction, Read the Other Way
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+An interaction is symmetric. The sex gap depends on species, and the *species gaps depend on sex*. Comparing each species to the baseline (Adelie), within each sex:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+avg_comparisons(ss_lm, variables = "species", by = "sex") |>
+  as.data.frame() |>
+  select(sex, contrast, estimate, conf.low, conf.high) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+*Holding flipper length fixed*, Chinstrap females are about `r f1(cf(ss_td, "speciesChinstrap"))` g heavier than Adelie females, but Chinstrap *males* are about `r f1(abs(cf(ss_td, "speciesChinstrap") + s_cm))` g *lighter* than Adelie males. The sign of the Chinstrap-Adelie comparison depends on sex.
+
+:::
+
+:::{.fragment}
+
+**What about flipper length?** There's no interaction involving flipper length in this model, so its coefficient is interpreted as it always was: holding species and sex fixed, a one millimeter increase in flipper length is associated with an increase in average body mass of about `r f1(cf(ss_td, "flipper_length_mm"))` g -- for *all six* species-sex combinations (see the coefficient table on the previous slide corresponding to the interaction model).
+
+:::
+
+</div>
+
+## Numerical-Numerical: Two Slopes That Depend on Each Other
+
+<div style="font-size:14pt">
+
+```{r}
+#| include: false
+
+n1 <- cf(bl_td, "bill_length_mm")
+n2 <- cf(bl_td, "bill_depth_mm")
+n3 <- cf(bl_td, "bill_length_mm:bill_depth_mm")
+```
+
+:::{.fragment}
+
+For the model $\mathbb{E}\left[\text{body mass}\right] = \beta_0 + \beta_1\cdot\left(\text{bill length}\right) + \beta_2\cdot\left(\text{bill depth}\right) + \beta_3\cdot\left(\text{bill length}\right)\left(\text{bill depth}\right)$, each slope depends on the *other* variable:
+
+$$\text{slope in bill length} = \beta_1 + \beta_3\cdot\left(\text{bill depth}\right) \qquad \text{slope in bill depth} = \beta_2 + \beta_3\cdot\left(\text{bill length}\right)$$
+
+:::
+
+:::{.fragment}
+
+**For those with Calculus:** these are the partial derivatives of the model. The slope of the curve in one direction is a *straight line* in the other variable.
+
+:::
+
+:::{.fragment}
+
+```{r}
+bl_td |>
+  kable() |>
+  kable_styling(font_size = 14)
+```
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+tibble(`Bill Depth (mm)` = c(14, 17, 20)) |>
+  mutate(`Slope in Bill Length (g per mm)` = n1 + n3 * `Bill Depth (mm)`) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 17)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+tibble(`Bill Length (mm)` = c(40, 45, 50)) |>
+  mutate(`Slope in Bill Depth (g per mm)` = n2 + n3 * `Bill Length (mm)`) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 17)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+**And the coefficients on bill length ($\hat{\beta}_1 \approx `r f1(n1)`$) and bill depth ($\hat{\beta}_2 \approx `r f1(n2)`$)?** By the same logic as before, these are the slopes when the *other* variable is $0$ -- a bill depth of $0$ mm or a bill length of $0$ mm. No penguin has either.
+
+:::
+
+</div>
+
+## Slopes With Intervals
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We can ask `{marginaleffects}` for the slopes at particular values of the other variable:
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+bl_lm <- lm(
+  body_mass_g ~ bill_length_mm * bill_depth_mm,
+  data = penguins
+  )
+
+slopes(bl_lm, variables = "bill_length_mm",
+       newdata = datagrid(
+         model = bl_lm,
+         bill_depth_mm = c(14, 17, 20))
+       ) |>
+  as.data.frame() |>
+  select(
+    bill_depth_mm, estimate, conf.low, conf.high
+    ) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 17)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+
+slopes(bl_lm, variables = "bill_depth_mm",
+       newdata = datagrid(
+         model = bl_lm,
+         bill_length_mm = c(40, 45, 50))
+       ) |>
+  as.data.frame() |>
+  select(
+    bill_length_mm, estimate, conf.low, conf.high
+    ) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 17)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+*Holding bill depth at $14$ mm*, we expect a one millimeter increase in bill length to be associated with an increase in average body mass of about `r f1(n1 + n3 * 14)` g. *Holding bill depth at $20$ mm*, the slope is about `r f1(n1 + n3 * 20)` g -- and its interval contains zero, so we can't distinguish it from no association at all.
+
+:::
+
+</div>
+
+## The Slopes as Lines of Their Own
+
+<div style="font-size:14pt">
+
+:::{.fragment}
+
+As with curved terms, we can plot the slope for *every* value of the other variable, with its uncertainty:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+#| fig-align: center
+#| fig.height: 3
+#| fig.width: 9
+
+p_len <- plot_slopes(bl_lm, variables = "bill_length_mm", condition = "bill_depth_mm") +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(x = "Bill Depth (mm)", y = "Slope in Bill Length (g per mm)")
+
+p_dep <- plot_slopes(bl_lm, variables = "bill_depth_mm", condition = "bill_length_mm") +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(x = "Bill Length (mm)", y = "Slope in Bill Depth (g per mm)")
+
+p_len | p_dep
+```
+
+:::
+
+:::{.fragment}
+
+Both slopes change in a straight line, and both cross zero. The slope in bill length reaches zero when bill depth is about $`r f1(-n1 / n3)`$ mm, and the slope in bill depth reaches zero when bill length is about $`r f1(-n2 / n3)`$ mm. The bands widen at the extremes, where we have less data.
+
+:::
+
+</div>
+
+## Does This Make Sense?
+
+<div style="font-size:14pt">
+
+:::{.fragment}
+
+*Holding bill length at $50$ mm*, the model says a one millimeter increase in bill depth is associated with a *decrease* in average body mass of about `r f0(abs(n2 + n3 * 50))` g. Deeper bills, *lighter* penguins?
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3
+#| fig.width: 8
+
+ggplot(penguins, aes(x = bill_length_mm, y = bill_depth_mm, color = species)) +
+  geom_point(alpha = 0.7) +
+  labs(x = "Bill Length (mm)",
+       y = "Bill Depth (mm)",
+       color = "Species")
+```
+
+:::
+
+:::{.fragment}
+
+The long-billed penguins are mostly *Gentoo* penguins -- which have shallow bills and are the heaviest species. This model doesn't know about species (last time, the interaction itself weakened when we added it). It reads a *species* pattern as a statement about *bill depth*. An interpretation is only as good as the model it came from.
+
+:::
+
+</div>
+
+## Does This Make Sense?
+
+<div style="font-size:14pt">
+
+*Holding bill length at $50$ mm*, the model says a one millimeter increase in bill depth is associated with a *decrease* in average body mass of about `r f0(abs(n2 + n3 * 50))` g. Deeper bills, *lighter* penguins?
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3
+#| fig.width: 8
+
+ggplot(penguins, aes(x = bill_length_mm, y = bill_depth_mm, color = species)) +
+  geom_point(alpha = 0.7) +
+  annotate("rect", xmin = 32, ymin = 13, xmax = 40, ymax = 16,
+            color = "black",
+            fill = NA,
+            alpha = 0.6,
+            linetype = "dashed") +
+  labs(x = "Bill Length (mm)",
+       y = "Bill Depth (mm)",
+       color = "Species")
+```
+
+The long-billed penguins are mostly *Gentoo* penguins -- which have shallow bills and are the heaviest species. This model doesn't know about species (last time, the interaction itself weakened when we added it). It reads a *species* pattern as a statement about *bill depth*. An interpretation is only as good as the model it came from.
+
+The plot also shows where our slopes are *supported*: only three penguins have a bill between $32$ mm and $40$ mm in length *and* between $13$ mm and $16$ mm in depth. A slope at a combination of values with no penguins is another extrapolation.
+
+</div>
+
+## Cautions When Using Models With Interactions
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**There's no single effect.** Every statement about a variable in an interaction needs a location: "*for Gentoo penguins*..." or "*when bill depth is $14$ mm*...".
+
+:::
+
+:::{.fragment}
+
+**Component coefficients answer questions at zero.** The single-variable term coefficient on a variable in an interaction answers the corresponding question at the point where the *other* variable is $0$. If $0$ isn't meaningful, we can center the variable to obtain a meaningful coefficient.
+
+:::
+
+:::{.fragment}
+
+**Compare slopes (and gaps) with a test for the difference.** Overlapping intervals don't mean there's no difference, and non-overlapping intervals aren't a formal test either. Nested model tests are often useful here.
+
+:::
+
+:::{.fragment}
+
+**Extrapolation hides in the combinations.** We can have data for each *level* and each *value* but might not for a particular *combination* of them. Describe gaps and slopes only where the data live.
+
+:::
+
+:::{.fragment}
+
+**Interactions depend on the model.** An interaction can appear, vanish, or change sign when an important variable is added or left out. Interpret it with the model's other terms in mind.
+
+:::
+
+:::{.fragment}
+
+**Report the uncertainty.** Slopes and gaps come with intervals, and the intervals widen where data are sparse.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits, return to the penguins:
+
+:::
+
+1. Use the template to interpret the flipper length slope for *Chinstrap* penguins with a `{marginaleffects}` confidence interval. Is it different from Adelie's slope? Is it different from Gentoo's?
+2. Refit the flipper length-species model with *Gentoo* as the baseline (`step_relevel()`). Which coefficients change? Which don't?
+3. Fit the flipper length-sex interaction from last time's *Your Turn*. Interpret the slope for each sex. What does the interaction coefficient tell you?
+4. Center `bill_depth_mm` in the bill length-bill depth model. What does the coefficient on bill length mean now? Interpret it.
+5. In the species-sex model, who are we comparing when we say "Chinstrap males are lighter than Adelie males"? Is this comparison supported by the data? Check the flipper lengths for each group.
+
+</div>
+
+## Machine Learning Reminders
+
+<div style="font-size:15pt">
+
+:::{.fragment fragment-index=1}
+
+We've defined the machine learning setting to be one where we come to our modeling scenarios from an exploratory standpoint and where our primary goal is *prediction*.
+
+:::
+
+::::{.columns}
+
+:::{.column width="35%"}
+
+:::{.fragment fragment-index=2}
+
+**The Data:** We're using data collected on emergency medical response times, and our objective is to predict how long an EMS team will take to arrive on the scene of an emergency, from the instant a 911 call is placed.
+
+:::
+
+:::{.fragment fragment-index=3}
+
+**Today's Focus:** We won't build any new models. We'll take a model from last time -- our usual predictors plus an interaction between `distance_mi` and `zone` -- and check whether our prediction intervals deliver for every kind of call.
+
+:::
+
+:::{.fragment fragment-index=5}
+
+```{r}
+#| echo: false
+#| eval: true
+
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+
+zone_rec <- recipe(
+  response_time_min ~ distance_mi + priority + station_units +
+    active_incidents + short_crew + road_type + precip_type +
+    call_type + zone + staffing_model + day_of_week + hour + traffic_index,
+  data = train) |>
+  step_impute_median(traffic_index) |>
+  step_num2factor(hour, transform = \(x) x + 1,
+                  levels = as.character(0:23)) |>
+  step_unknown(road_type, precip_type) |>
+  step_novel(all_nominal_predictors()) |>
+  step_other(all_nominal_predictors(), threshold = 0.01) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_interact(~ distance_mi:starts_with("zone_")) |>
+  step_zv(all_predictors())
+
+zone_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(zone_rec) |>
+  fit(train)
+```
+
+```{r}
+#| include: false
+
+coverage <- zone_fit |>
+  augment(validation) |>
+  bind_cols(zone_fit |> predict(validation, type = "pred_int")) |>
+  mutate(covered = response_time_min >= .pred_lower &
+           response_time_min <= .pred_upper,
+         sq_err = (response_time_min - .pred)^2)
+
+val_rmse <- sqrt(mean(coverage$sq_err))
+```
+
+This model's validation RMSE is about `r f2(val_rmse)` minutes. The `test` set stays locked away.
+
+:::
+
+:::
+
+:::{.column width="65%"}
+
+:::{.fragment .noscroll fragment-index=4}
+
+```{r}
+#| echo: true
+#| eval: false
+
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+
+zone_rec <- recipe(
+  response_time_min ~ distance_mi + priority + station_units +
+    active_incidents + short_crew + road_type + precip_type +
+    call_type + zone + staffing_model + day_of_week + hour + 
+    traffic_index,
+  data = train) |>
+  step_impute_median(traffic_index) |>
+  step_num2factor(hour, transform = \(x) x + 1,
+                  levels = as.character(0:23)) |>
+  step_unknown(road_type, precip_type) |>
+  step_novel(all_nominal_predictors()) |>
+  step_other(all_nominal_predictors(), threshold = 0.01) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_interact(~ distance_mi:starts_with("zone_")) |>
+  step_zv(all_predictors())
+
+zone_fit <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(zone_rec) |>
+  fit(train)
+```
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Do the Intervals Deliver in *Every* Zone?
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+zone_cov <- coverage |>
+  group_by(zone) |>
+  summarize(Calls = n(),
+            `Avg Distance (mi)` = mean(distance_mi),
+            RMSE = sqrt(mean(sq_err)),
+            `% Inside 95% PI` = 100 * mean(covered))
+
+worst_zone <- zone_cov |>
+  slice_min(`% Inside 95% PI`)
+```
+
+:::{.fragment}
+
+A 95% prediction interval should capture about 95% of new calls. Overall, about `r round(100 * mean(coverage$covered), 1)`% of validation calls fall inside their intervals. Let's look within each zone:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+zone_cov |>
+  rename(Zone = zone) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+The model's overall coverage looks fine, but it hides a problem: in the `r worst_zone$zone` zone, only about `r round(worst_zone$"% Inside 95% PI", 1)`% of calls fall inside their intervals, and the RMSE is much larger there.
+
+:::
+
+:::{.fragment}
+
+Our model uses *one* estimate of spread for every call -- a compromise. The interaction let the model learn a different *slope* for each zone, but it didn't let the model learn a different amount of *variability* for each zone.
+
+:::
+
+</div>
+
+## ...And at *Every* Distance?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+coverage |>
+  mutate(`Distance Group` = ntile(distance_mi, 5)) |>
+  group_by(`Distance Group`) |>
+  summarize(`Avg Distance (mi)` = mean(distance_mi),
+            `% Rural` = 100 * mean(zone == "rural"),
+            RMSE = sqrt(mean(sq_err)),
+            `% Inside 95% PI` = 100 * mean(covered)) |>
+  kable(digits = 1) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+The same story shows up across a *numerical* predictor: as calls get farther away, they get harder to predict -- the RMSE rises and the coverage falls. The group with the longest distances is also the group with the most rural calls.
+
+:::
+
+:::{.fragment}
+
+This is the constant variance assumption again, now showing up across both a categorical and a numerical predictor. In the machine learning setting, an interaction can improve the *typical* prediction while the *uncertainty* around it remains the same for everyone. It's worth checking both.
+
+:::
+
+</div>
+
+## Summary
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+With interactions, **there is no single effect**. A slope or gap depends on the level or value of another variable, so a good interpretation names the *location*, the units, the direction and size, the hedges, the context, and the uncertainty.
+
+:::
+
+:::{.fragment}
+
+**In the *statistical learning* setting**, we found each species' slope (and compared them with an interval for the *difference*), saw that the other coefficients are comparisons at zero -- and that centering can make those coefficients meaningful -- and found that the sex gap depends on species and the species gaps depend on sex. For numerical-numerical interactions, each slope is a straight line in the other variable. Along the way, we saw that extrapolation can hide in combinations of values, and that an interaction is only as trustworthy as the model it lives in.
+
+:::
+
+:::{.fragment}
+
+**In the *machine learning* setting**, we checked whether prediction intervals deliver in every zone and at every distance -- and found that a model which does well overall can still fall short for the calls that are hardest to predict.
+
+:::
+
+:::{.fragment}
+
+**The common thread:** Interactions add *conditions* to every interpretation -- and every condition needs a check that the data have been there.
+
+:::
+
+</div>
+
+## Next Time...
+
+<center>
+
+<font size="120pt"><br/> Exam II
+</font>
+
+</center>

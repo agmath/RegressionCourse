@@ -1,0 +1,1572 @@
+---
+title: "The Bias/Variance Trade-Off"
+author: Dr. Gilbert
+format:
+  revealjs:
+    smaller: true
+date: today
+date-format: long
+theme: serif
+incremental: true
+---
+
+```{r global-options, include=FALSE}
+library(tidyverse)
+library(tidymodels)
+library(palmerpenguins)
+library(patchwork)
+library(kableExtra)
+tidymodels_prefer()
+
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+
+# Two penguins are missing all of their measurements and eleven more are missing `sex`.
+# We set those aside so that every model today is fit to the same penguins.
+penguins <- palmerpenguins::penguins |>
+  mutate(flipper_length_mm = as.numeric(flipper_length_mm),
+         body_mass_g = as.numeric(body_mass_g)) |>
+  drop_na(body_mass_g, flipper_length_mm, bill_length_mm, bill_depth_mm, sex, year)
+
+ems <- read_csv("https://raw.githubusercontent.com/agmath/RegressionCourse/refs/heads/main/Updated/ems_response_times.csv")
+
+options(kable_styling_bootstrap_options = c("hover", "striped"))
+options(knitr.kable.NA = "--")
+options(scipen = 999)
+
+# Helpers for formatting numbers compactly in slide text
+f1 <- function(x) sprintf("%.1f", x)
+f2 <- function(x) sprintf("%.2f", x)
+f3 <- function(x) sprintf("%.3f", x)
+
+# One model specification for the whole day
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+
+# Fit a polynomial of any degree to data with columns `x` and `y`.
+# (step_poly() uses *orthogonal* polynomials by default, which keeps high degrees numerically stable)
+poly_fit <- function(data, degree){
+  rec <- recipe(y ~ x, data = data)
+
+  if(degree > 1){
+    rec <- rec |>
+      step_poly(x, degree = degree)
+  }
+
+  workflow() |>
+    add_model(lr_spec) |>
+    add_recipe(rec) |>
+    fit(data)
+}
+
+my_metrics <- metric_set(rsq, rmse)
+
+#Set ggplot base theme
+theme_set(theme_bw(base_size = 14))
+```
+
+```{css}
+code.sourceCode {
+  font-size: 1.3em;
+  /* or try font-size: xx-large; */
+}
+
+a {
+  color: purple;
+}
+
+a:link {
+  color: purple;
+}
+
+a:visited {
+  color: purple;
+}
+```
+
+## Motivation
+
+```{r}
+#| include: false
+
+# A tiny, simulated data set: the truth is a parabola, plus noise
+set.seed(123)
+num_pts <- 10
+
+my_data <- tibble(
+  x = runif(num_pts, 0, 10),
+  y = (x - 4)^2 + rnorm(num_pts, 0, 5)
+)
+
+new_data <- tibble(x = seq(0, 10, length.out = 500))
+
+toy_preds <- new_data |>
+  mutate(Linear = predict(poly_fit(my_data, 1), new_data)$.pred,
+         Quadratic = predict(poly_fit(my_data, 2), new_data)$.pred,
+         `Eighth Degree` = predict(poly_fit(my_data, 8), new_data)$.pred) |>
+  pivot_longer(-x, names_to = "Model", values_to = "prediction") |>
+  mutate(Model = factor(Model, levels = c("Linear", "Quadratic", "Eighth Degree")))
+
+# The same models, after adding a single new observation at (7, 5)
+my_data_plus <- my_data |>
+  bind_rows(tibble(x = 7, y = 5))
+
+toy_preds_plus <- new_data |>
+  mutate(Linear = predict(poly_fit(my_data_plus, 1), new_data)$.pred,
+         Quadratic = predict(poly_fit(my_data_plus, 2), new_data)$.pred,
+         `Eighth Degree` = predict(poly_fit(my_data_plus, 8), new_data)$.pred) |>
+  pivot_longer(-x, names_to = "Model", values_to = "prediction") |>
+  mutate(Model = factor(Model, levels = c("Linear", "Quadratic", "Eighth Degree")))
+
+# A helper for drawing one model, optionally with the extra observation and the refit
+toy_panel <- function(model_name, show_new = FALSE){
+  p <- ggplot() +
+    geom_point(data = my_data,
+               aes(x = x, y = y),
+               size = 4) +
+    geom_line(data = toy_preds |> filter(Model == model_name),
+              aes(x = x, y = prediction),
+              color = "purple",
+              linewidth = 1.5)
+
+  if(show_new){
+    p <- p +
+      geom_point(data = tibble(x = 7, y = 5),
+                 aes(x = x, y = y),
+                 color = "red",
+                 size = 4) +
+      geom_line(data = toy_preds_plus |> filter(Model == model_name),
+                aes(x = x, y = prediction),
+                color = "orange",
+                linewidth = 1.5)
+  }
+
+  p +
+    labs(x = "x", y = "y") +
+    coord_cartesian(ylim = c(-20, 50)) +
+    theme_bw(base_size = 24)
+}
+```
+
+```{r}
+#| fig.align: center
+#| fig.height: 5
+
+line_colors <- c("Linear" = "purple", "Quadratic" = "darkgreen", "Eighth Degree" = "orange")
+
+ggplot() +
+  geom_point(data = my_data,
+             aes(x = x, y = y),
+             size = 3) +
+  geom_line(data = toy_preds,
+            aes(x = x, y = prediction, color = Model),
+            linewidth = 1.25) +
+  scale_color_manual(values = line_colors) +
+  labs(x = "x",
+       y = "y",
+       color = "Model") +
+  coord_cartesian(ylim = c(-20, 50))
+```
+
+## Recap
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+We've been hypothesizing, building, assessing, and interpreting regression models
+
+$$\mathbb{E}\left[y\right] = \beta_0 + \beta_1 x_1 + \beta_2 x_2 + \cdots + \beta_k x_k$$
+
+for the past few weeks
+
+:::
+
++ We began with *simple linear regression* and *multiple linear regression*, where the predictors $x_1, \cdots, x_k$ were independent, numerical predictors.
+
+  + We interpreted each $\beta_i$ (other than $\beta_0$) as the expected change in the response given a unit increase in the corresponding predictor $x_i$ -- ($\beta_i$ was a *slope*)
+
++ We considered strategies for adding *categorical predictors* to our models
+
+  + We used *dummy variables* which could take values of 0 or 1 -- each $\beta_i$ corresponding to a dummy variable was an *intercept adjustment*
+
++ We expanded our ability to fit complex relationships by considering higher-order terms
+
+  + Polynomial terms accommodated curvature in the relationship between a numerical predictor and the response
+  + Interaction terms allowed for the association between a predictor and the response to depend on the level of another predictor
+
+</div>
+
+## Recap
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Each time we expanded our modeling abilities, we introduced additional $\beta$-parameters to our models
+
+:::
+
+:::{.fragment}
+
+This gave us several **advantages**:
+
++ Improved fit to our training data
++ Greater ability to model, discover, and explain complex relationships
+
+:::
+
+:::{.fragment}
+
+And some **disadvantages**:
+
++ More data required to fit these models
++ Greater difficulty in interpreting models
+
+:::
+
+:::{.fragment}
+
+There's a question we've been neglecting though...
+
+:::
+
+:::{.fragment}
+
+> Does improved fit to our training data actually translate to a better (more accurate, more meaningful) model in practice?
+
+:::
+
+</div>
+
+## The Big Concern and Questions
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Increasing the number of $\beta$-parameters in a model (by including dummy variables, higher-order terms, etc.) increases the *flexibility* of our model
+
+:::
+
+:::{.fragment}
+
+This means that our model can accommodate more complex relationships -- whether they are *signal* or *noise*
+
+:::
+
+:::{.fragment}
+
+This also means that our model becomes more sensitive to its *training data*
+
+1. More $\beta$ coefficients means better training performance (higher $R^2$, lower RMSE, etc.) in general
+
+2. The more $\beta$ coefficients we have, the greater the likelihood that we are *overfitting* to our training data
+
+:::
+
+:::{.fragment}
+
+**Question 1:** If all those great strategies we've learned recently are increasing our risk of *overfitting*, should we really be using them?
+
+:::
+
+:::{.fragment}
+
+**Question 2:** How do we know whether we are overfitting or not?
+
+:::
+
+:::{.fragment}
+
+**Question 3:** Can we know?
+
+:::
+
+</div>
+
+## The Highlights
+
+<div style="font-size:18pt">
+
++ What does it cost us to make our models more flexible?
+
+::::{.columns}
+
+:::{.column width="50%"}
+
++ The Statistical Learning Setting
+
+  + What happens to $R^2$ and adjusted $R^2$ when we add predictors that carry no signal?
+  + How often does noise look "significant"?
+  + What protects us from overfitting when we're doing inference?
+
+:::
+
+:::{.column width="50%"}
+
++ The Machine Learning Setting
+
+  + What are *bias* and *variance*, and how do they show up in our models?
+  + How are they connected to model flexibility, overfitting and underfitting?
+  + How do training error and *validation* error help us find the right level of flexibility?
+  + Do we see overfitting in the EMS data?
+  + Can we trust a single train/validation split to pick the flexibility for us?
+
+:::
+
+::::
+
+</div>
+
+## Statistical Learning Reminders
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+We've defined the statistical learning setting to be one where we come to our modeling scenarios with a pre-determined model form and our primary goal is *inference* (interpretation).
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're back with the Palmer penguins -- the `r nrow(penguins)` penguins for which we have every measurement.
+
+:::
+
+:::{.fragment}
+
+**Today's Focus:** We aren't proposing a model today. Instead, we'll ask what happens to an *inferential* analysis when we make a model more flexible than it needs to be. To see this clearly, we'll start with a model whose form we trust -- body mass explained by flipper length and species -- and give it extra predictors that we *know* are pure noise.
+
+:::
+
+</div>
+
+## What Does Extra Flexibility Buy Us?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We generate $40$ columns of random numbers -- *by construction*, none of them has anything to do with penguin body mass -- and add them to our model a few at a time:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+set.seed(12182026)
+
+noise <- matrix(rnorm(nrow(penguins) * 40), ncol = 40,
+                dimnames = list(NULL, paste0("noise", 1:40))) |>
+  as_tibble()
+
+penguins_noise <- bind_cols(penguins, noise)
+
+fit_with_noise <- function(k){
+  noise_terms <- if(k > 0) paste0("noise", 1:k) else NULL
+
+  lm(reformulate(c("flipper_length_mm", "species", noise_terms),
+                 response = "body_mass_g"),
+     data = penguins_noise)
+}
+
+penguins_noise |>
+  head() |>
+  kable() |>
+  kable_styling(font_size=14)
+```
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+noise_results <- tibble(k = 0:40) |>
+  mutate(fit = map(k, fit_with_noise),
+         `R-Squared` = map_dbl(fit, \(m) glance(m)$r.squared),
+         `Adjusted R-Squared` = map_dbl(fit, \(m) glance(m)$adj.r.squared),
+         `Noise Terms With p < 0.05` = map_int(fit, \(m) tidy(m) |>
+                                                   filter(str_detect(term, "noise"), p.value < 0.05) |>
+                                                   nrow()),
+         `Expected By Chance` = 0.05 * k)
+
+noise_results |>
+  filter(k %in% c(0, 5, 10, 20, 40)) |>
+  select(-fit) |>
+  rename(`Noise Predictors` = k) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 14)
+```
+
+:::
+
+:::{.fragment}
+
+Every one of those additional explanatory variables is noise, but $R^2$ went from `r f3(noise_results$"R-Squared"[1])` to `r f3(noise_results$"R-Squared"[41])`. That's not a coincidence -- **$R^2$ can never decrease when we add a predictor to a model**, because the model has more freedom to chase the data. Adjusted $R^2$ charges a price for every added parameter: it moved from `r f3(noise_results$"Adjusted R-Squared"[1])` to `r f3(noise_results$"Adjusted R-Squared"[41])`.
+
+:::
+
+</div>
+
+## ...And Noise Can Look Significant
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.8
+#| fig.width: 9
+
+noise_results |>
+  select(k, `R-Squared`, `Adjusted R-Squared`) |>
+  pivot_longer(-k, names_to = "Measure", values_to = "Value") |>
+  ggplot(aes(x = k, y = Value, color = Measure)) +
+  geom_line(linewidth = 1.3) +
+  labs(x = "Number of Pure-Noise Predictors Added",
+       y = "Value",
+       color = "")
+```
+
+:::
+
+:::{.fragment}
+
+When all `r max(noise_results$k)` noise predictors are in the model, `r noise_results$"Noise Terms With p < 0.05"[41]` of them have a $p$-value below $0.05$. We'd expect about `r noise_results$"Expected By Chance"[41]` by chance alone.
+
+:::
+
+:::{.fragment}
+
+If we'd gone looking for "significant" predictors, we'd have found some -- and we'd have been wrong about every one of them. The more flexibility we hand a model, the more chances noise has to look like signal.
+
+:::
+
+</div>
+
+## What Protects Us in the Statistical Learning Setting?
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**We pre-specify the model.** The model form comes from subject-matter knowledge *before* we see the data we'll fit it to. We never gave noise a chance to look good.
+
+:::
+
+:::{.fragment}
+
+**We penalize complexity.** Adjusted $R^2$ charges a price for each added $\beta$-parameter,
+
+$$R^2_{\text{adj}} = 1 - \frac{\left(1 - R^2\right)\left(n - 1\right)}{n - k - 1}$$
+
+where $n$ is the number of observations and $k$ is the number of predictors, and nested model tests ask whether a set of terms *earns its place*.
+
+:::
+
+:::{.fragment}
+
+**We're honest about how many things we tried.** The repeated-testing reminder from earlier decks is the same lesson: every additional hypothesis tested is another chance for noise to look significant.
+
+:::
+
+:::{.fragment}
+
+**But these protections only work if we've been disciplined.** In the *machine learning* setting we explore on purpose -- we try many models and many levels of flexibility -- so we can't lean on pre-specification. Instead, we measure error directly on data the model hasn't seen.
+
+:::
+
+</div>
+
+## Machine Learning Reminders
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We've defined the machine learning setting to be one where we come to our modeling scenarios from an exploratory standpoint and where our primary goal is *prediction*.
+
+:::
+
+:::{.fragment}
+
+**The Data:** We're using data collected on emergency medical response times, and our objective is to predict how long an EMS team will take to arrive on the scene of an emergency, from the instant a 911 call is placed.
+
+:::
+
+:::{.fragment}
+
+**Today's Focus:** How flexible should our models be? We'll build intuition with some small, simulated data sets (where we know the truth) and then return to the EMS data. We'll split the EMS data in *exactly* the same way as always:
+
+```{r}
+#| echo: true
+#| eval: true
+
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+```
+
+:::
+
+:::{.fragment}
+
+The `test` set stays locked away -- we'll choose flexibility using the `validation` data.
+
+:::
+
+</div>
+
+## Bias and Variance
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+The level of *bias* in a model is a measure of how far off the model is, on average, because it is too rigid to capture the true association
+
++ Models with *high bias* have *low flexibility* -- they are more rigid/straight/flat
++ Models with *low bias* have *high flexibility* -- they can wiggle around a lot, allowing them to get closer to more training observations
+
+:::
+
+:::{.fragment}
+
+The level of *variance* in a model is a measure of how much that model would change, given different training data from the same population
+
++ Models with *low variance* change little even if given slightly different training data
++ Models with *high variance* may change wildly under a slightly different training set
+
+:::
+
+</div>
+
+## Seeing Bias and Variance in Models
+
+<div style="font-size:14pt">
+
+:::{.fragment}
+
+Let's bring back our Linear and Eighth Degree models from the opening slide
+
+:::
+
+:::{.fragment}
+
+::::{.columns}
+
+:::{.column width="45%"}
+
+**High Bias / Low Variance:**
+
+```{r}
+#| fig.height: 4
+#| fig.align: center
+
+toy_panel("Linear")
+```
+
+:::
+
+:::{.column width="10%"}
+
+:::
+
+:::{.column width="45%"}
+
+**Low Bias / High Variance:**
+
+```{r}
+#| fig.height: 4
+#| fig.align: center
+
+toy_panel("Eighth Degree")
+```
+
+:::
+
+::::
+
+:::
+
+:::{.fragment}
+
+Let's consider what would happen if we had a new training observation at $x = 7$, $y = 5$
+
+:::
+
+:::{.fragment}
+
+::::{.columns}
+
+:::{.column width="45%"}
+
+```{r}
+#| fig.height: 4
+#| fig.align: center
+
+toy_panel("Linear", show_new = TRUE)
+```
+
+:::
+
+:::{.column width="10%"}
+
+:::
+
+:::{.column width="45%"}
+
+```{r}
+#| fig.height: 4
+#| fig.align: center
+
+toy_panel("Eighth Degree", show_new = TRUE)
+```
+
+:::
+
+::::
+
+:::
+
+:::{.fragment}
+
+<center>
+
+One new observation barely moved the line on the left (purple to orange). It changed the curve on the right a great deal.
+
+</center>
+
+:::
+
+</div>
+
+## Seeing Bias in Our Models
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+On the previous slide, we saw very clearly that the model on the right had bias which was too low and variance that was too high
+
+:::
+
+:::{.fragment}
+
+It is also possible for a model to have bias which is too high and variance which is too low
+
+:::
+
+:::{.fragment}
+
+Consider the scenario below
+
+:::
+
+```{r}
+#| include: false
+
+set.seed(123)
+num_pts_bias <- 30
+
+data_bias <- tibble(
+  x = runif(num_pts_bias, 0, 10),
+  y = -(x - 5)^2 + 50 + rnorm(num_pts_bias, 0, 2)
+)
+
+bias_preds <- tibble(x = seq(0, 10, length.out = 100)) |>
+  bind_cols(poly_fit(data_bias, 1) |> predict(tibble(x = seq(0, 10, length.out = 100))))
+```
+
+:::{.fragment}
+
+::::{.columns}
+
+:::{.column width="15%"}
+
+:::
+
+:::{.column width="70%"}
+
+```{r}
+#| fig.height: 4
+#| fig.align: center
+
+ggplot() +
+  geom_point(data = data_bias,
+             aes(x = x, y = y),
+             size = 3) +
+  geom_line(data = bias_preds,
+            aes(x = x, y = .pred),
+            color = "purple",
+            linewidth = 2) +
+  labs(x = "x",
+       y = "y")
+```
+
+:::
+
+:::{.column width="15%"}
+
+:::
+
+::::
+
+:::
+
+:::{.fragment}
+
+No matter *how many* observations we collect, a straight line can't capture this association. That is bias -- and more data won't fix it.
+
+:::
+
+</div>
+
+## The Connection Between Bias, Variance, and Model Flexibility
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Models with *high bias* typically have *low variance*, and vice-versa.
+
++ Decreasing *bias* by adding new $\beta$-parameters (allowing access to additional predictors, introducing dummy variables, polynomial terms, interactions, etc.) typically increases *variance*
++ Bias and variance are in conflict with one another because they tend to move in opposite directions
+
+:::
+
+:::{.fragment}
+
+This is **the bias/variance trade-off**
+
+:::
+
+:::{.fragment}
+
+Identifying an appropriate level of model *flexibility* means solving the bias/variance trade-off problem!
+
+:::
+
+</div>
+
+## Where Does Prediction Error Come From?
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+For a new observation $\left(x_0, y_0\right)$, the expected squared prediction error of our fitted model $\hat{f}$ breaks into three pieces:
+
+$$\mathbb{E}\left[\left(y_0 - \hat{f}\left(x_0\right)\right)^2\right] = \underbrace{\text{Var}\left(\hat{f}\left(x_0\right)\right)}_{\text{variance}} + \underbrace{\left[\text{Bias}\left(\hat{f}\left(x_0\right)\right)\right]^2}_{\text{bias}^2} + \underbrace{\text{Var}\left(\epsilon\right)}_{\text{irreducible error}}$$
+
+:::
+
++ **Variance:** how much $\hat{f}\left(x_0\right)$ moves around from one training set to another
++ **Bias:** how far $\hat{f}\left(x_0\right)$ is from the truth, on average, because our model form can't capture it
++ **Irreducible error:** the noise in $y$ itself. *No model can predict it*
+
+:::{.fragment}
+
+We can't reduce the third piece. Increasing flexibility *lowers* the bias term and *raises* the variance term, so the total is minimized somewhere in between.
+
+:::
+
+</div>
+
+## Overfitting and Underfitting
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+set.seed(321)
+num_new <- 30
+
+new_observations <- tibble(
+  x = runif(num_new, 0, 10),
+  y = (x - 4)^2 + rnorm(num_new, 0, 5)
+)
+
+overfit_panel <- function(model_name){
+  ggplot() +
+    geom_point(data = my_data,
+               aes(x = x, y = y, color = "Training"),
+               size = 4) +
+    geom_point(data = new_observations,
+               aes(x = x, y = y, color = "New"),
+               size = 4) +
+    geom_line(data = toy_preds |> filter(Model == model_name),
+              aes(x = x, y = prediction),
+              color = "purple",
+              linewidth = 1.25) +
+    scale_color_manual(values = c("Training" = "black", "New" = "red")) +
+    labs(x = "x",
+         y = "y",
+         color = "Obs. Type") +
+    coord_cartesian(ylim = c(-20, 50)) +
+    theme_bw(base_size = 24)
+}
+```
+
+:::{.fragment}
+
+Let's head back to the linear and eighth degree models. Now that we've fit them, let's see how they perform on *new* data drawn from the same population:
+
+:::
+
+::::{.columns}
+
+:::{.column width="40%"}
+
+:::{.fragment}
+
+```{r}
+#| fig.height: 4
+#| fig.align: center
+
+overfit_panel("Linear")
+```
+
+:::
+
+:::
+
+:::{.column width="20%"}
+
+:::
+
+:::{.column width="40%"}
+
+:::{.fragment}
+
+```{r}
+#| fig.height: 4
+#| fig.align: center
+
+overfit_panel("Eighth Degree")
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+toy_fits <- list(Linear = poly_fit(my_data, 1),
+                 `Eighth Degree` = poly_fit(my_data, 8))
+
+tibble(Model = names(toy_fits),
+       `Training RMSE` = map_dbl(toy_fits, \(f) rmse_vec(my_data$y, predict(f, my_data)$.pred)),
+       `New-Data RMSE` = map_dbl(toy_fits, \(f) rmse_vec(new_observations$y, predict(f, new_observations)$.pred))) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+The linear model is **underfit** -- bias too high, variance too low, not flexible enough. The eighth degree model is **overfit** -- bias too low, variance too high, too flexible. It fits the *training* data almost perfectly and does terribly on *new* data.
+
+:::
+
+</div>
+
+## Training Error, Validation Error, and Solving the Trade-Off
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+set.seed(2026)
+num_train <- 30
+num_val <- 300
+total_obs <- num_train + num_val
+
+mystery_data <- tibble(
+  x = runif(total_obs, 0, 100),
+  y = 0.01*(x - 20)*(x - 60)*(x - 80) + rnorm(total_obs, 0, 200),
+  set = c(rep("train", num_train), rep("validation", num_val))
+)
+
+training_data <- mystery_data |>
+  filter(set == "train")
+
+val_data <- mystery_data |>
+  filter(set == "validation")
+```
+
+:::{.fragment}
+
+Let's start with a new data set, but I won't tell you what degree association there is between $x$ and $y$
+
+:::
+
+::::{.columns}
+
+:::{.column width="15%"}
+
+:::
+
+:::{.column width="70%"}
+
+:::{.fragment}
+
+```{r}
+#| fig.height: 4
+#| fig.align: center
+
+training_data |>
+  ggplot() +
+  geom_point(aes(x = x, y = y),
+             size = 3) +
+  labs(x = "x",
+       y = "y")
+```
+
+:::
+
+:::
+
+:::{.column width="15%"}
+
+:::
+
+::::
+
+:::{.fragment}
+
+We have `r nrow(training_data)` observations to *train* on, and `r nrow(val_data)` more held back as `validation` data. We'll fit a straight-line, quadratic, cubic, fifth-order, and eleventh-order model -- and then measure their performance.
+
+:::
+
+</div>
+
+## Training Error, Validation Error, and Solving the Trade-Off
+
+<div style="font-size:15pt">
+
+```{r}
+#| include: false
+
+degrees <- c(1, 2, 3, 5, 11)
+
+mystery_fits <- degrees |>
+  set_names(c("Straight Line", "Quadratic", "Cubic", "Fifth Degree", "Eleventh Degree")) |>
+  map(\(d) poly_fit(training_data, d))
+
+mystery_grid <- tibble(x = seq(0, 100, length.out = 500))
+
+plotting_data <- mystery_grid |>
+  bind_cols(map(mystery_fits, \(f) predict(f, mystery_grid)$.pred) |> as_tibble()) |>
+  pivot_longer(-x, names_to = "model", values_to = "prediction") |>
+  mutate(model = factor(model, levels = names(mystery_fits)))
+
+metrics_for <- function(fit, data){
+  fit |>
+    augment(data) |>
+    my_metrics(y, .pred) |>
+    select(.metric, .estimate) |>
+    pivot_wider(names_from = .metric, values_from = .estimate)
+}
+
+train_results <- tibble(model = names(mystery_fits), degree = degrees) |>
+  mutate(metrics = map(mystery_fits, \(f) metrics_for(f, training_data))) |>
+  unnest(metrics)
+
+val_results <- tibble(model = names(mystery_fits), degree = degrees) |>
+  mutate(metrics = map(mystery_fits, \(f) metrics_for(f, val_data))) |>
+  unnest(metrics)
+```
+
+:::{.fragment}
+
+Here they are...
+
+:::
+
+::::{.columns}
+
+:::{.column width="15%"}
+
+:::
+
+:::{.column width="70%"}
+
+:::{.fragment}
+
+```{r}
+#| fig.height: 4.5
+#| fig.align: center
+
+ggplot() +
+  geom_point(data = training_data,
+             aes(x = x, y = y),
+             size = 3) +
+  geom_line(data = plotting_data,
+            aes(x = x, y = prediction, color = model),
+            linewidth = 1.1) +
+  coord_cartesian(ylim = range(training_data$y) * 1.5) +
+  facet_wrap(~ model) +
+  labs(x = "x",
+       y = "y",
+       color = "Model") +
+  theme(legend.position = "none")
+```
+
+:::
+
+:::
+
+:::{.column width="15%"}
+
+:::
+
+::::
+
+</div>
+
+## Training Error, Validation Error, and Solving the Trade-Off
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Let's examine the *training metrics*
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+train_results |>
+  select(model, degree, rsq, rmse) |>
+  kable(digits = 3) |>
+  kable_styling()
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| fig.align: center
+
+train_results |>
+  ggplot() +
+  geom_line(aes(x = degree, y = rmse),
+            color = "red") +
+  geom_point(aes(x = degree, y = rmse),
+             shape = "X",
+             color = "red",
+             size = 8) +
+  scale_x_continuous(breaks = seq(1, 11, by = 1)) +
+  labs(x = "Degree",
+       y = "RMSE",
+       title = "Flexibility and Training RMSE")
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+Performance gets better as flexibility increases -- *every* time. Training error can't tell us when to stop.
+
+:::
+
+</div>
+
+## Training Error, Validation Error, and Solving the Trade-Off
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Let's do the same with the *validation metrics*
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+val_results |>
+  select(model, degree, rsq, rmse) |>
+  kable(digits = 3) |>
+  kable_styling()
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| fig.align: center
+
+bind_rows(train_results |> mutate(Data = "Training"),
+          val_results |> mutate(Data = "Validation")) |>
+  ggplot(aes(x = degree, y = rmse, color = Data)) +
+  geom_line() +
+  geom_point(shape = "X", size = 8) +
+  scale_color_manual(values = c("Training" = "red", "Validation" = "black")) +
+  scale_x_continuous(breaks = seq(1, 11, by = 1)) +
+  scale_y_log10() +
+  labs(x = "Degree",
+       y = "RMSE (log scale)",
+       title = "Flexibility and RMSE")
+```
+
+:::
+
+:::
+
+::::
+
+```{r}
+#| include: false
+
+best_degree <- val_results |>
+  slice_min(rmse) |>
+  pull(degree)
+```
+
+:::{.fragment}
+
+The training RMSE only goes down, but the validation RMSE comes down, bottoms out at degree `r best_degree`, and *climbs* for the most flexible models. (The eleventh-order model's validation RMSE is so large that we needed a log scale.)
+
+:::
+
+:::{.fragment}
+
+$\bigstar \bigstar$ **Main Takeaway** $\bigstar \bigstar$ The computer's job is to **find the <u>best $\beta$-coefficients</u> by minimizing *training error***, but our job (as modelers) is to **find the <u>best model</u> by minimizing *validation error***. As always, the `test` set stays locked away until the very end.
+
+:::
+
+</div>
+
+## Training Error, Validation Error, and Solving the Trade-Off
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+Here's the code I used to generate our toy dataset...
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+#| code-line-numbers: "|7"
+
+num_train <- 30
+num_val <- 300
+total_obs <- num_train + num_val
+
+mystery_data <- tibble(
+  x = runif(total_obs, 0, 100),
+  y = 0.01*(x - 20)*(x - 60)*(x - 80) + rnorm(total_obs, 0, 200),
+  set = c(rep("train", num_train), rep("validation", num_val))
+)
+```
+
+:::
+
+:::{.fragment}
+
+That's a third-degree association!
+
+:::
+
+:::{.fragment}
+
+**Solving the Bias/Variance Trade-Off Problem:**
+
+> We can identify the appropriate level of model flexibility by finding the location of the bend in the *elbow plot* of **validation** performance
+
+:::
+
+</div>
+
+## Do We See This in the EMS Data?
+
+<div style="font-size:14pt">
+
+:::{.fragment}
+
+Let's give our EMS model a flexibility "dial": a polynomial of any degree for `distance_mi` and `traffic_index`, along with a few categorical predictors. We'll fit degrees $1$ through $8$ using *all* of the training data:
+
+:::
+
+```{r}
+#| echo: false
+#| eval: true
+
+make_rec <- function(degree, data){
+  recipe(response_time_min ~ distance_mi + traffic_index + priority +
+           zone + call_type + road_type, data = data) |>
+    step_impute_median(traffic_index) |>
+    step_unknown(road_type) |>
+    step_novel(all_nominal_predictors()) |>
+    step_poly(distance_mi, traffic_index, degree = degree) |>
+    step_dummy(all_nominal_predictors()) |>
+    step_zv(all_predictors())
+}
+
+fit_degree <- function(degree, data){
+  workflow() |>
+    add_model(lr_spec) |>
+    add_recipe(make_rec(degree, data)) |>
+    fit(data)
+}
+
+rmse_on <- function(fit, data){
+  preds <- fit |> augment(data)
+  rmse_vec(preds$response_time_min, preds$.pred)
+}
+```
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+plot_curves <- function(perf, log_scale = FALSE){
+  p <- perf |>
+    pivot_longer(c(Train, Validation), names_to = "Data", values_to = "RMSE") |>
+    ggplot(aes(x = Degree, y = RMSE, color = Data)) +
+    geom_line(linewidth = 1.2) +
+    geom_point(shape = "X", size = 6) +
+    scale_color_manual(values = c("Train" = "red", "Validation" = "black")) +
+    scale_x_continuous(breaks = 1:8) +
+    labs(x = "Degree", y = "RMSE (min)")
+
+  if(log_scale){
+    p <- p +
+      scale_y_log10() +
+      labs(y = "RMSE (min, log scale)")
+  }
+
+  p
+}
+
+full_fits <- 1:8 |>
+  set_names() |>
+  map(\(d) fit_degree(d, train))
+
+full_perf <- tibble(
+  Degree = 1:8,
+  Train = map_dbl(full_fits, \(f) rmse_on(f, train)),
+  Validation = map_dbl(full_fits, \(f) rmse_on(f, validation))
+)
+```
+
+:::
+
+::::{.columns}
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.5
+#| fig.width: 6
+
+plot_curves(full_perf)
+```
+
+:::
+
+:::
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+Training and validation RMSE are nearly identical at every degree -- the biggest gap is only about `r f2(max(abs(full_perf$Train - full_perf$Validation)))` minutes. With `r format(nrow(train), big.mark = ",")` training calls, extra flexibility has very little to latch onto, and the *variance* piece of our error stays small. **More data tames variance.**
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## The Same Models, Far Fewer Training Calls
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Overfitting depends on how flexible the model is *relative to how much data we have*. Let's fit the very same degrees to just $300$ randomly-chosen calls from `train`, and score them on the (unchanged) `validation` data:
+
+:::
+
+```{r}
+#| echo: false
+#| eval: true
+
+set.seed(1234)
+
+small_train <- train |>
+  slice_sample(n = 300)
+
+small_fits <- 1:8 |>
+  set_names() |>
+  map(\(d) fit_degree(d, small_train))
+
+small_perf <- tibble(
+  Degree = 1:8,
+  Train = map_dbl(small_fits, \(f) rmse_on(f, small_train)),
+  Validation = map_dbl(small_fits, \(f) rmse_on(f, validation))
+)
+```
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.4
+#| fig.width: 8
+
+plot_curves(small_perf, log_scale = TRUE)
+```
+
+:::
+
+:::{.fragment}
+
+Now the training RMSE keeps *falling* while the validation RMSE climbs as high as `r f1(max(small_perf$Validation))` minutes. This is what overfitting looks like. Nothing about the *model* changed -- only the amount of data we gave it.
+
+:::
+
+</div>
+
+## A Different Split, a Different "Best" Degree?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+We've been choosing flexibility using *one* validation set. How much should we trust that choice? Let's take a pool of $400$ calls, and split it into $300$ for training and $100$ for validation -- thirty different times. Each time, we record which degree (for `distance_mi` and `traffic_index`) has the lowest validation RMSE:
+
+:::
+
+```{r}
+#| echo: false
+#| eval: true
+
+set.seed(4321)
+
+pool <- train |>
+  slice_sample(n = 400)
+
+best_degrees <- map_int(1:30, \(s){
+  set.seed(s)
+  pool_split <- initial_split(pool, prop = 0.75)
+  pool_train <- training(pool_split)
+  pool_val <- testing(pool_split)
+
+  val_rmse <- map_dbl(1:8, \(d) fit_degree(d, pool_train) |> rmse_on(pool_val))
+
+  which.min(val_rmse)
+})
+```
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3
+#| fig.width: 7
+
+tibble(best = best_degrees) |>
+  ggplot(aes(x = best)) +
+  geom_bar(fill = "grey60") +
+  scale_x_continuous(breaks = 1:8, limits = c(0.5, 8.5)) +
+  labs(x = "Degree With the Lowest Validation RMSE",
+       y = "Number of Splits (out of 30)")
+```
+
+:::
+
+:::{.fragment}
+
+Across the thirty splits, the "best" degree ranged from `r min(best_degrees)` to `r max(best_degrees)`. The same data and the same models gave very different answers, depending only on *which calls happened to land in the validation set*. A single train/validation split is a noisy guide.
+
+:::
+
+</div>
+
+## A Note About Optimal Flexibility
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Remember that greater levels of flexibility are associated with
+
++ a higher likelihood of overfitting
++ greater difficulty in interpretation
+
+:::
+
+:::{.fragment}
+
+If the improvements in model performance are small enough that they don't outweigh these risks, we should choose the simpler (*more parsimonious*) model even if it doesn't have the absolute best performance on the unseen validation data
+
+:::
+
+:::{.fragment}
+
+And since a single validation set is noisy, we shouldn't read much into *small* differences between models. We need a more reliable way to estimate how a model will perform on unseen data.
+
+:::
+
+</div>
+
+## Cautions in the Machine Learning Setting
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+**Flexibility has many dials.** Polynomial degree is one. So are the number of predictors, the number of dummy variables, and the number of interactions. Each adds $\beta$-parameters, and each can overfit.
+
+:::
+
+:::{.fragment}
+
+**Training error will always mislead us.** It *never* gets worse as we add flexibility, so it can't tell us when to stop. Choose flexibility with data the model didn't train on.
+
+:::
+
+:::{.fragment}
+
+**Don't use the `test` set to choose.** Choosing among models with the `test` set uses it up -- its performance estimate is no longer honest. Use `validation` data to choose, and the `test` set once, at the very end.
+
+:::
+
+:::{.fragment}
+
+**Data matter as much as models.** The same flexibility that overfits $300$ calls was harmless with $160{,}000$. Variance shrinks as the number of training observations grows.
+
+:::
+
+:::{.fragment}
+
+**One split is noisy.** Our "best" model can change if the split changes. Identifying the best model shouldn't depend on random chance -- next time, we'll fix that.
+
+:::
+
+</div>
+
+## Your Turn!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+If time permits:
+
+:::
+
+1. Re-run the penguins noise experiment with a different seed. Which numbers change? Which *can't* change?
+2. Change the seed in the toy `mystery_data` code, and re-draw the elbow plot a few times. How often is the validation RMSE lowest at degree $3$?
+3. Change `num_train` in the toy data to $300$. What happens to the validation RMSE for the eleventh-order model? Why?
+4. In the EMS data, add the interactions from last time to your recipe one at a time. Track training and validation RMSE. Does the gap between them grow?
+5. List every tool we've used for adding flexibility to a model. How many $\beta$-parameters does each one add?
+
+</div>
+
+## Summary
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Bias and variance are two competing sources of prediction error. **Bias** is error from a model that is too rigid to capture the true association; **variance** is how much a model changes when given a different training set. More flexible models have lower bias and higher variance -- that's **the bias/variance trade-off**.
+
+:::
+
+:::{.fragment}
+
+**In the *statistical learning* setting**, extra flexibility inflates $R^2$ and gives noise chances to look significant. We protect ourselves by pre-specifying models, penalizing complexity with adjusted $R^2$ and nested model tests, as well as by being honest about how many things (modeling choices) we've tried.
+
+:::
+
+:::{.fragment}
+
+**In the *machine learning* setting**, we measure error directly. Training error always improves with flexibility, so we choose flexibility using the *validation* error -- the bend in its elbow plot. We saw overfitting appear in the EMS data once we gave a flexible model too few calls, and we saw that a single validation set is a noisy guide.
+
+:::
+
+:::{.fragment}
+
+**The common thread:** Flexibility isn't free. We should only pay for as much of it as the data can support.
+
+:::
+
+</div>
+
+## Next Time...
+
+<center>
+
+<font size="120pt"><br/> Cross-Validation
+</font>
+
+</center>

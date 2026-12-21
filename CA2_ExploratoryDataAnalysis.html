@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="author" content="Me, Scientist">
-<meta name="dcterms.date" content="2026-01-06">
+<meta name="dcterms.date" content="2026-12-21">
 
 <title>Competition Assignment 2</title>
 <style>
@@ -73,12 +73,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 </head>
 
-<body>
+<body class="fullcontent">
 
 <div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
-<div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
-  
-</div>
+
 <main class="content" id="quarto-document-content">
 
 <header id="title-block-header" class="quarto-title-block default">
@@ -100,7 +98,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">January 6, 2026</p>
+      <p class="date">December 21, 2026</p>
     </div>
   </div>
   
@@ -112,11 +110,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<p>In your first competition assignment, you joined our In-Class Kaggle Competition, downloaded the data for the competition, read it into an Quarto Notebook, and wrote a first draft of a statement of purpose for an analytics project. You’ll add to that work here.</p>
+<p>In your first competition assignment, you joined our In-Class Kaggle Competition, downloaded the data for the competition, read it into a Quarto Notebook, and wrote a first draft of a statement of purpose for an analytics project. You’ll add to that work here.</p>
 <ol type="1">
 <li><p>Re-open the Quarto Notebook that contains your Statement of Purpose from Competition Assignment 1.</p></li>
 <li><p>Re-run the code necessary to read in your data files.</p></li>
-<li><p>Use the following code to split the data coming from <code>data_train.csv</code> into three sets: <code>train</code>, <code>validation</code> and <code>test</code>.</p></li>
+<li><p>Use the following code to split the data coming from <code>insurance.csv</code> into three sets: <code>train</code>, <code>validation</code> and <code>test</code>.</p></li>
 </ol>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co">#Load {tidymodels}</span></span>
@@ -127,27 +125,47 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Change the number if you'd like (recommended)</span></span>
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">123</span>)</span>
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="co">#Mark your rows as belonging to training or test (temporary) sets</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="co">#Mark your rows as belonging to training, validation, or test sets</span></span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="co">#Change "data" to the name of your data frame.</span></span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="co">#Change the proportion if you'd like.</span></span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="co">#The hold out sets need enough rows for you to </span></span>
 <span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="co">#test/assess models on, but any observations there</span></span>
 <span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="co">#are observations you don't get to "learn" from.</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>data_splits <span class="ot">&lt;-</span> <span class="fu">initial_split</span>(data, <span class="at">prop =</span> <span class="fl">0.75</span>)</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>data_splits <span class="ot">&lt;-</span> <span class="fu">initial_validation_split</span>(data, <span class="at">prop =</span> <span class="fu">c</span>(<span class="fl">0.75</span>, <span class="fl">0.15</span>))</span>
 <span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="co">#Extract the training observations</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="co">#Extract the training, validation, and testing observations</span></span>
 <span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>train <span class="ot">&lt;-</span> <span class="fu">training</span>(data_splits)</span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="co">#We'll split these observations again</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>temp <span class="ot">&lt;-</span> <span class="fu">testing</span>(data_splits)</span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">#Again, change the seed if you like </span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">456</span>)</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">#Split the hold-out observations into validation </span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">#and test sets</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>temp_splits <span class="ot">&lt;-</span> <span class="fu">initial_split</span>(temp, <span class="at">prop =</span> <span class="fl">0.5</span>)</span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>validation <span class="ot">&lt;-</span> <span class="fu">training</span>(temp_splits)</span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>test <span class="ot">&lt;-</span> <span class="fu">testing</span>(temp_splits)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>validation <span class="ot">&lt;-</span> <span class="fu">validation</span>(data_splits)</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>test <span class="ot">&lt;-</span> <span class="fu">testing</span>(data_splits)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<ol start="4" type="1">
+<li>Remember that the <code>validation</code> and <code>test</code> sets should stay hidden until later parts of the analytics project. Conduct an exploratory analysis on the training data (<code>train</code>). Leave both <code>validation</code> and <code>test</code> untouched for now.</li>
+</ol>
+<ul>
+<li><p>Similar to what you’ve been seeing and doing in class, your exploratory analysis should mix both code and text. I encourage you to look at previous class discussions for examples of how to do this as well as for examples of different data visualization techniques. In building your submission, it is important to keep only working code in your Quarto Notebook, and to keep only relevant plots and summary statistics. Remember, your goal in this project is to build a model to predict a variable of interest. The majority of your explorations should be attempts at finding predictors which are associated with that response variable.</p></li>
+<li><p>Focus your efforts here on summary statistics and data visualization. You’ll also want to investigate and document issues such as missing data. You do not, however, need to do any feature engineering at this point (although, to win the competition, you’ll almost certainly need to utilize those techniques).</p></li>
+</ul>
+<ol start="5" type="1">
+<li>Once you are done, render your Quarto document to HTML and submit both your Quarto and HTML file using the Competition Assignment 2 folder in BrightSpace. As a reminder, your submission should look like a partial report, including only the Statement of Purpose and Exploratory Data Analysis sections. Your report will mix text and code like you’ve seen, and built, in our class notebooks. All of your code should come with context. Be sure to answer the questions “What am I about to do?”, “Why does it matter?”, “What do the outputs mean?”, and “Why do we care?”.</li>
+</ol>
+<center>
+As always, reach out on Slack with questions.<br> – Dr.&nbsp;G
+</center>
+<section id="competition-assignment-2-rubric-10-points" class="level2">
+<h2 class="anchored" data-anchor-id="competition-assignment-2-rubric-10-points">Competition Assignment 2 Rubric (10 points)</h2>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Statement of Purpose, carried forward (0–1)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>1:</code> The Assignment 1 statement is present, complete, and reflects any revisions from feedback.</p>
+<p><code>0:</code> Missing or not carried over.</p>
+</div>
 </div>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
@@ -155,26 +173,88 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-Note
+Data split (0–1)
 </div>
 </div>
 <div class="callout-body-container callout-body">
-<p>There’s <a href="https://rsample.tidymodels.org/reference/initial_validation_split.html">a better way to achieve this three-set split using <code>initial_validation_split()</code></a>, but something better is coming later and we’ll only have need for <code>initial_split()</code>.</p>
+<p><code>1:</code> The split code runs as given, produces train, validation, and test, and uses the specified proportions and a seed.</p>
+<p><code>0:</code> The split is missing, the code fails, or the objects don’t match the names in the instructions.</p>
 </div>
 </div>
-<ol start="4" type="1">
-<li>Remember that the <code>validation</code> and <code>test</code> sets should stay hidden until later parts of the analytics project. Conduct an exploratory analysis on the training data (<code>train</code>).</li>
-</ol>
-<ul>
-<li><p>Similar to what you’ve been seeing and doing in class, your exploratory analysis should mix both code and text. I encourage you to look at previous notebooks for examples of how to do this as well as for examples of different data visualization techniques. In building your submission, it is important to keep only working code in your Quarto Notebook, and to keep only relevant plots and summary statistics. Remember, your goal in this project is to build a model to predict a variable of interest. The majority of your explorations should be attempts at finding predictors which are associated with that response variable.</p></li>
-<li><p>Focus your efforts here on summary statistics and data visualization. You may also look for issues such as missing data. You do not, however, need to do any feature engineering at this point (although, to win the competition, you’ll almost certainly need utilize those techniques).</p></li>
-</ul>
-<ol start="5" type="1">
-<li>Once you are done, render your Quarto document to HTML and submit both your Quarto and HTML file using the Competition Assignment 2 folder in BrightSpace. As a reminder, your submission should look like a partial report, including only the Statement of Purpose and Exploratory Data Analysis sections. Your report will mix text and code like you’ve seen, and built, in our class notebooks. All of your code should come with context. Be sure to answer the questions “What do the outputs mean and why do we care?”.</li>
-</ol>
-<center>
-As always, reach out on Slack with questions.<br> – Dr.&nbsp;G
-</center>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Missing-data investigation (0–2)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>2:</code> Counts and percentages of missing values are reported for each variable, with a short comment on whether missingness appears to be concentrated in any group.</p>
+<p><code>1:</code> Missingness is counted but not interpreted, or only some variables are checked.</p>
+<p><code>0:</code> Missing data isn’t addressed.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Exploratory analysis (0–3)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>3:</code> Summary statistics and visualizations focus on the response and on candidate predictors, with a clear summary of which associations look strongest.</p>
+<p><code>2:</code> Analysis is relevant but incomplete, or some plots are unlabeled or unhelpful.</p>
+<p><code>1 or 0:</code> Mostly off-target, not built on training data, or is completely missing.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Narrative and context (0–2)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>2:</code> Each code section answers “What am I about to do?”, “Why does it matter?”, “What do the outputs mean?”, and “Why do we care?”</p>
+<p><code>1:</code> Some sections answer these questions, but others are only code.</p>
+<p><code>0:</code> Code appears without explanation.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Hold-out integrity and render (0–1)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>1:</code> The validation and test sets aren’t summarized or plotted.</p>
+<p><code>0:</code> The hold-out sets are analyzed.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Render (0-1)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>1:</code> The document renders to HTML without errors.</p>
+<p><code>0:</code> The document fails to render.</p>
+</div>
+</div>
+</div>
+</div>
+</section>
 
 </main>
 <!-- /main column -->

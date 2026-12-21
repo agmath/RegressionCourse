@@ -1,0 +1,119 @@
+---
+title: "Competition Assignment 6"
+author: Me, Scientist
+format: html
+date: today
+date-format: long
+theme: flatly
+toc: true
+---
+
+Over the last five competition assignments, you've built and compared a simple linear regression model, a multiple linear regression model, and a model with categorical predictors. In recent class meetings, you've learned how to extend linear models with *higher-order terms*: polynomial terms that let a predictor's association with the response curve, and *interactions* that let the association of one predictor depend on the value of another. In this assignment, you'll add higher-order terms where your exploratory work and intuition support them.
+
+1. Re-open the Quarto Notebook that contains your work from Competition Assignments 1 through 5. Run all of the code from that notebook. You may want to comment out the lines where you write out the csv files; there's no need to do that again yet.
+
+2. In the section titled *Model Interpretation and Inference*, make sure you have interpretations of your models from all of our prior assignments. Use a consistent structure within this section, whether that be a single well-flowing narrative or something broken up via subsections.
+
+3. Return to your *Model Construction* section and discuss the higher-order terms you are considering. For each one, justify its includion using something from your *Exploratory Data Analysis* (Competition Assignment 2) or a clear argument from domain knowledge. Be specific about what you expect to see:
+
+   + *Curvilinear terms.* Where do you expect the association between a numeric predictor and the response to bend? Would a straight line miss an important pattern?
+   + *Interactions.* Which pairs of predictors might have an association that depends on each other? What would that mean in practical terms?
+
+   Explain what could go wrong, such as overfitting, interpretations that become hard to communicate, or terms that add little once the others are in the model.
+
+4. Build a multiple linear regression model that includes the predictors from Competition Assignment 5 and the higher-order terms you've justified. Some points to keep in mind:
+
+   + *Hierarchy.* If you include an interaction, include the main effects of both predictors involved. If you include a polynomial term, include the lower-order term as well.
+   + *Polynomial terms.* Use `step_poly()` for curvilinear terms in your recipe. Decide and state the degree. Keep it modest unless your EDA supports more flexibility.
+   + *Interactions.* Use `step_interact()` to create interaction terms. Keep the number of interactions manageable, and justify each one.
+   + *Preprocessing.* Keep the imputation and dummy-variable steps from Competition Assignment 5 in your recipe, and make sure the order of steps is correct. Some steps depend on earlier steps; for example, an interaction involving a dummy variable needs the dummy step to run first.
+
+5. Assess your model using the `validation` data. Please leave the `test` set untouched, as usual.
+
+   + Report validation RMSE in dollars for four models.
+   + Discuss what those RMSE values show. Did the higher-order terms improve prediction? By how much? Is the improvement large enough to justify the added complexity? Did any term you expected to help turn out not to?
+   + Check whether your model is doing something unreasonable, such as predicting negative charges or producing very large predictions for a few observations. Explain what you find and discuss what you might do about it.
+
+6. Based on your validation results, decide which of your four models you would submit as your best. Explain the criteria you used to choose it. Remember that the `test` set is still reserved for the final assessment in the course project, so your choice should rest on validation performance and on how well you can interpret the model.
+
+7. Use your new model to `augment()` the competition data with predictions. Your final data frame should have exactly two columns, named `subscriber_id` and `charges`, which are the names Kaggle expects. Use the same back-transformation you used in previous assignments, so that your submissions are comparable. Write the predictions to a csv file with `write.csv()` and `row.names = FALSE`.
+
+8. Navigate to our competition site on Kaggle and use the *Submission* button to make your updated submission.
+
+9. Return to your notebook and add interpretations of your new model to the *Model Interpretation and Inference* section of your report. Interpret at least one interaction or polynomial term in context. For an interaction, explain how the association of one predictor changes across the values of the other.
+
+10. Render your notebook and submit the HTML and qmd files as usual on BrightSpace using the Competition Assignment 6 folder.
+
+<center>As always, reach out on Slack with questions.<br/>
+-- Dr. G</center>
+
+## Competition Assignment 6 Rubric (10 points)
+
+:::{.callout-note}
+## Higher-order term justification (0–2)
+
+`2:` Each polynomial or interaction term is named and tied to an EDA result or a domain argument. The write-up states what pattern is expected and what could go wrong, such as overfitting or hard-to-communicate interpretations.
+
+`1:` Terms are named, but some justifications are vague or the risks aren't discussed.
+
+`0:` No higher-order terms are justified.
+
+:::
+
+:::{.callout-note}
+## Recipe and term structure (0–2)
+
+`2:` The recipe keeps the imputation and dummy-variable steps from Assignment 5, includes `step_poly()` and/or `step_interact()` as justified, follows the hierarchy rule (main effects included with any interaction, lower-order terms with any polynomial), and orders steps so dummies come before interactions involving them.
+
+`1:` The recipe runs, but one hierarchy or ordering rule is broken, or a term is included without justification.
+
+`0:` The recipe doesn't run, or the higher-order terms are missing.
+
+:::
+
+:::{.callout-note}
+## Model build (0–1)
+
+`1:` The model is fit with an appropriate {tidymodels} recipe and workflow.
+
+`0:` Not fit as a workflow, missing necessary transformation steps, or the code doesn't run.
+
+:::
+
+:::{.callout-note}
+## Validation comparison, reasonableness check, and model choice (0–2)
+
+`2:` Validation RMSE in dollars is reported for all four models, with a discussion of whether the higher-order terms helped, by how much, and whether the gain justifies the added complexity. The predictions are checked for unreasonable values (such as negative or extreme charges), with a sentence on what was found. The chosen model is named, with explicit criteria. The test set is untouched.
+
+`1:` The performance values and discussion are present, but the reasonableness check or the choice criteria are missing or thin.
+
+`0:` Missing, or the test set is used.
+
+:::
+
+:::{.callout-note}
+## Predictions file and submission (0–1)
+
+`1:` `augment()` is applied to the competition data, the file has exactly two columns named `subscriber_id` and `charges`, the back-transformation is applied if necessary, `write.csv()` uses `row.names = FALSE`, and a Kaggle submission is made.
+
+`0:` Any of these is missing or wrong.
+
+:::
+
+:::{.callout-note}
+## Interpretation (0–1)
+
+`1:` At least one interaction or polynomial term is interpreted in context. For an interaction, the write-up explains how one predictor's association changes across the values of the other.
+
+`0:` Missing, or interpreted without context.
+
+:::
+
+:::{.callout-note}
+## Render and submission (0–1)
+
+`1:` The notebook renders to HTML without errors, and both the .qmd and .html files are submitted to the correct BrightSpace folder.
+
+`0:` Render fails, or a file is missing.
+
+:::

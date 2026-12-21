@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="author" content="Me, Scientist">
-<meta name="dcterms.date" content="2026-01-06">
+<meta name="dcterms.date" content="2026-12-21">
 
 <title>Competition Assignment 1</title>
 <style>
@@ -39,12 +39,10 @@ ul.task-list li input[type="checkbox"] {
 
 </head>
 
-<body>
+<body class="fullcontent">
 
 <div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
-<div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
-  
-</div>
+
 <main class="content" id="quarto-document-content">
 
 <header id="title-block-header" class="quarto-title-block default">
@@ -66,7 +64,7 @@ ul.task-list li input[type="checkbox"] {
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">January 6, 2026</p>
+      <p class="date">December 21, 2026</p>
     </div>
   </div>
   
@@ -78,34 +76,106 @@ ul.task-list li input[type="checkbox"] {
 </header>
 
 
-<p>This is your first of six (6) assignments associated with our in-class competition. These assignments will give you practice working with real data in R as well as practice writing the various components of an Analytics Report. Your efforts here will serve you well once we move to the the final projects you’ll be completing during the last three weeks of our course.</p>
+<p>This is your first of six (6) assignments associated with our in-class competition. These assignments will give you practice working with real data in R as well as practice writing the various components of an Analytics Report. Your efforts here will serve you well once we move to the final projects you’ll be completing during the last three weeks of our course.</p>
 <ol type="1">
 <li><p>Navigate to our competition site at Kaggle – you can find the link in our <em>Welcome Announcement</em> on BrightSpace and in a post I made on Slack. Either sign in with Facebook, Google, or create an account using an e-mail address.</p></li>
 <li><p>Click the button to <strong>Join Competition</strong> – you’ll be asked to confirm that you accept the rules (they are to: have fun, be respectful, learn new things, and not to cheat).</p></li>
 <li><p>Read the information on the various tabs of the competition page to get familiar with the task at hand.</p></li>
-<li><p>Download the two data sets – you’ll need <code>initial_data.csv</code> for this assignment and <code>competition_data.csv</code> contains the actual competition data and will be used once we learn how to construct models.</p>
+<li><p>Download the two data sets – you’ll need <code>insurance.csv</code> for this assignment and <code>insurance_comp.csv</code> contains the actual competition data and will be used once we learn how to construct models. That second file is missing the <code>charges</code> column and is what you’ll seek to predict.</p>
 <ul>
 <li>Move these files from your <code>Downloads</code> folder to the directory managing your <em>R Project</em> for this course.</li>
 </ul></li>
-<li><p>Download and open the Quarto (<code>qmd</code>) version of the <code>AnalyticsReportShell</code> in RStudio.</p>
-<ul>
-<li>Save this file to the directory managing your <em>R Project</em> for this course as well.</li>
-<li>Edit the <code>author</code> line in the YAML header to be your name.</li>
-</ul></li>
-<li><p>In that notebook, do the following to load the data.</p>
+<li><p>Download <a href="https://github.com/agmath/RegressionCourse/blob/main/AnalyticsReportShell.qmd">the Analytics Report Shell from GitHub</a>, open it in RStudio, and save this file to the directory managing your R Project for this course as well. Edit the author line in the YAML header to be your name.</p></li>
+<li><p>In that document, do the following to load the data.</p>
 <ul>
 <li>In the <code>setup</code> chunk at the top of the notebook, use <code>library(tidyverse)</code> to load the <code>{tidyverse}</code> functionality. Run that line with <code>ctrl+Enter</code> or <code>cmd+Enter</code> to load the <code>{tidyverse}</code> into your R Session.</li>
-<li>Use <code>read_csv()</code> along with the path to the <code>initial_data.csv</code> file on your computer to read that file into your notebook. Don’t forget to store your data into a named variable so that you can continue to access it.</li>
+<li>Use <code>read_csv()</code> along with the path to the <code>insurance.csv</code> file on your computer to read that file into your notebook. Don’t forget to store your data into a named variable so that you can continue to access it.</li>
 <li>Use the <code>head()</code> function on your data to print out the first six rows of your data set. Remember to use <code>ctrl+Enter</code> or <code>cmd+Enter</code> to run your code.</li>
 </ul></li>
 </ol>
 <p>You should see the first six rows of data printed out below your code chunk.</p>
 <p>You’ll need to load your libraries and data every time you open your notebook to work on the Competition. Now that you’ve got the data read into your notebook, feel free to explore it using the tools we’ve been exposed to in our course.</p>
 <ol start="7" type="1">
-<li><p>Now that your data is loaded into the notebook, write a <em>Statement of Purpose</em> associated with the Kaggle Competition. Your <em>Statement of Purpose</em> should be a paragraph, 2 - 5 sentences in length, describing the problem that the notebook (ultimately a report) seeks to solve. Think about what the objective of our competition is as well as who might benefit from the insights your models provide and also how they might use that insight as you build out this paragraph. You’ll receive feedback on your <em>Statement of Purpose</em> which will be helpful when you are writing the analytics reports associated with your final course projects at the end of our semester.</p></li>
-<li><p>Once you are done, <em>render</em> your Quarto document using the blue arrow button.</p></li>
+<li><p>Now that your data is loaded into the notebook, write a <em>Statement of Purpose</em> associated with the Kaggle Competition. Your <em>Statement of Purpose</em> should be a paragraph, 2 - 5 sentences in length, describing the problem that the notebook (ultimately a report) seeks to solve. Think about what the objective of our competition is as well as who might benefit from the insights your models provide and also how they might use that insight as you build out this paragraph. You’ll receive feedback on your <em>Statement of Purpose</em> which will be helpful when you are writing the analytics report or research report associated with your final course projects at the end of our semester.</p></li>
+<li><p>Once you are done, click the blue Render button (the arrow) to <em>render</em> your markdown into a nicely formatted HTML document.</p></li>
 <li><p>Submit both your Quarto file and the html document you created to BrightSpace using the Competition Assignment 1 submission folder.</p></li>
 </ol>
+<section id="competition-assignment-1-rubric-10-points" class="level2">
+<h2 class="anchored" data-anchor-id="competition-assignment-1-rubric-10-points">Competition Assignment 1 Rubric (10 points)</h2>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Project and data setup (0–2)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>2:</code> Both data files are in the R Project directory, and the Quarto shell is saved there with the author name edited.</p>
+<p><code>1:</code> Some of these are done, or a file is in the wrong folder.</p>
+<p><code>0:</code> Files or shell are missing.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Data loading (0–2)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>2:</code> <code>library(tidyverse)</code> is loaded in the <code>setup</code> chunk, <code>read_csv()</code> reads the file into a named variable, and the code runs without errors.</p>
+<p><code>1:</code> The code runs but the path, variable name, or library setup is off.</p>
+<p><code>0:</code> The data isn’t loaded.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Data preview (0–1)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>1:</code> head() output appears under the code chunk in the rendered document.</p>
+<p><code>0:</code> Missing or not visible in the render.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Statement of Purpose (0–4)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>4:</code> A single paragraph of 2–5 sentences that describes the problem, names the objective of the competition, and says who would use the insights and how.</p>
+<p><code>2:</code> Describes the problem but misses the beneficiaries, the use of the insight, or the justification.</p>
+<p><code>0:</code> Missing, or only a sentence or two of the problem with an unclear primary problem objective.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Reproducible render and submission (0–1)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>1:</code> The notebook renders to HTML without errors, and both the .qmd and .html files are submitted to the correct BrightSpace folder with the correct file names.</p>
+<p><code>0:</code> Render fails, a file is missing, or the submission is in the wrong folder.</p>
+</div>
+</div>
+</section>
 
 </main>
 <!-- /main column -->

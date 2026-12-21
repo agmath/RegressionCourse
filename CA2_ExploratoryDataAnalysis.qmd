@@ -5,16 +5,15 @@ format: html
 date: today
 date-format: long
 theme: flatly
-toc: true
 ---
 
-In your first competition assignment, you joined our In-Class Kaggle Competition, downloaded the data for the competition, read it into an Quarto Notebook, and wrote a first draft of a statement of purpose for an analytics project. You'll add to that work here.
+In your first competition assignment, you joined our In-Class Kaggle Competition, downloaded the data for the competition, read it into a Quarto Notebook, and wrote a first draft of a statement of purpose for an analytics project. You'll add to that work here.
 
 1. Re-open the Quarto Notebook that contains your Statement of Purpose from Competition Assignment 1.
 
 2. Re-run the code necessary to read in your data files.
 
-3. Use the following code to split the data coming from `data_train.csv` into three sets: `train`, `validation` and `test`. 
+3. Use the following code to split the data coming from `insurance.csv` into three sets: `train`, `validation` and `test`. 
 
 ```{r}
 #| echo: true
@@ -28,41 +27,94 @@ library(tidymodels)
 # Change the number if you'd like (recommended)
 set.seed(123)
 
-#Mark your rows as belonging to training or test (temporary) sets
+#Mark your rows as belonging to training, validation, or test sets
 #Change "data" to the name of your data frame.
 #Change the proportion if you'd like.
 #The hold out sets need enough rows for you to 
 #test/assess models on, but any observations there
 #are observations you don't get to "learn" from.
-data_splits <- initial_split(data, prop = 0.75)
+data_splits <- initial_validation_split(data, prop = c(0.75, 0.15))
 
-#Extract the training observations
+#Extract the training, validation, and testing observations
 train <- training(data_splits)
-#We'll split these observations again
-temp <- testing(data_splits)
-
-#Again, change the seed if you like 
-set.seed(456)
-
-#Split the hold-out observations into validation 
-#and test sets
-temp_splits <- initial_split(temp, prop = 0.5)
-validation <- training(temp_splits)
-test <- testing(temp_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
 ```
 
-:::{.callout-note}
+4. Remember that the `validation` and `test` sets should stay hidden until later parts of the analytics project. Conduct an exploratory analysis on the training data (`train`). Leave both `validation` and `test` untouched for now.
 
-There's [a better way to achieve this three-set split using `initial_validation_split()`](https://rsample.tidymodels.org/reference/initial_validation_split.html), but something better is coming later and we'll only have need for `initial_split()`.
-:::
+  + Similar to what you've been seeing and doing in class, your exploratory analysis should mix both code and text. I encourage you to look at previous class discussions for examples of how to do this as well as for examples of different data visualization techniques. In building your submission, it is important to keep only working code in your Quarto Notebook, and to keep only relevant plots and summary statistics. Remember, your goal in this project is to build a model to predict a variable of interest. The majority of your explorations should be attempts at finding predictors which are associated with that response variable.
 
-4. Remember that the `validation` and `test` sets should stay hidden until later parts of the analytics project. Conduct an exploratory analysis on the training data (`train`).
+  + Focus your efforts here on summary statistics and data visualization. You'll also want to investigate and document issues such as missing data. You do not, however, need to do any feature engineering at this point (although, to win the competition, you'll almost certainly need to utilize those techniques).
 
-  + Similar to what you've been seeing and doing in class, your exploratory analysis should mix both code and text. I encourage you to look at previous notebooks for examples of how to do this as well as for examples of different data visualization techniques. In building your submission, it is important to keep only working code in your Quarto Notebook, and to keep only relevant plots and summary statistics. Remember, your goal in this project is to build a model to predict a variable of interest. The majority of your explorations should be attempts at finding predictors which are associated with that response variable.
-
-  + Focus your efforts here on summary statistics and data visualization. You may also look for issues such as missing data. You do not, however, need to do any feature engineering at this point (although, to win the competition, you'll almost certainly need utilize those techniques).
-
-5. Once you are done, render your Quarto document to HTML and submit both your Quarto and HTML file using the Competition Assignment 2 folder in BrightSpace. As a reminder, your submission should look like a partial report, including only the Statement of Purpose and Exploratory Data Analysis sections. Your report will mix text and code like you've seen, and built, in our class notebooks. All of your code should come with context. Be sure to answer the questions "What do the outputs mean and why do we care?".
+5. Once you are done, render your Quarto document to HTML and submit both your Quarto and HTML file using the Competition Assignment 2 folder in BrightSpace. As a reminder, your submission should look like a partial report, including only the Statement of Purpose and Exploratory Data Analysis sections. Your report will mix text and code like you've seen, and built, in our class notebooks. All of your code should come with context. Be sure to answer the questions "What am I about to do?", "Why does it matter?", "What do the outputs mean?", and "Why do we care?".
 
 <center>As always, reach out on Slack with questions.<br/>
 -- Dr. G</center>
+
+## Competition Assignment 2 Rubric (10 points)
+
+:::{.callout-note}
+## Statement of Purpose, carried forward (0–1)
+
+`1:` The Assignment 1 statement is present, complete, and reflects any revisions from feedback.
+
+`0:` Missing or not carried over.
+:::
+
+:::{.callout-note}
+## Data split (0–1)
+
+`1:` The split code runs as given, produces train, validation, and test, and uses the specified proportions and a seed.
+
+`0:` The split is missing, the code fails, or the objects don't match the names in the instructions.
+:::
+
+:::{.callout-note}
+## Missing-data investigation (0–2)
+
+`2:` Counts and percentages of missing values are reported for each variable, with a short comment on whether missingness appears to be concentrated in any group.
+
+`1:` Missingness is counted but not interpreted, or only some variables are checked.
+
+`0:` Missing data isn't addressed.
+
+:::{.callout-note}
+## Exploratory analysis (0–3)
+
+`3:` Summary statistics and visualizations focus on the response and on candidate predictors, with a clear summary of which associations look strongest.
+
+`2:` Analysis is relevant but incomplete, or some plots are unlabeled or unhelpful.
+
+`1 or 0:` Mostly off-target, not built on training data, or is completely missing.
+
+:::
+
+:::{.callout-note}
+## Narrative and context (0–2)
+
+`2:` Each code section answers "What am I about to do?", "Why does it matter?", "What do the outputs mean?", and "Why do we care?"
+
+`1:` Some sections answer these questions, but others are only code.
+
+`0:` Code appears without explanation.
+
+:::
+
+:::{.callout-note}
+## Hold-out integrity and render (0–1)
+
+`1:` The validation and test sets aren't summarized or plotted.
+
+`0:` The hold-out sets are analyzed.
+
+:::
+
+:::{.callout-note}
+## Render (0-1)
+
+`1:` The document renders to HTML without errors.
+
+`0:` The document fails to render.
+
+:::

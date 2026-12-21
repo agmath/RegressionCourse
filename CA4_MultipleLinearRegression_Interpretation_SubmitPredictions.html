@@ -2,12 +2,12 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.4.555">
+<meta name="generator" content="quarto-1.5.43">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="author" content="Me, Scientist">
-<meta name="dcterms.date" content="2024-08-01">
+<meta name="dcterms.date" content="2026-12-21">
 
 <title>Competition Assignment 4</title>
 <style>
@@ -21,6 +21,40 @@ ul.task-list li input[type="checkbox"] {
   width: 0.8em;
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
 }
 </style>
 
@@ -39,12 +73,10 @@ ul.task-list li input[type="checkbox"] {
 
 </head>
 
-<body>
+<body class="fullcontent">
 
 <div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
-<div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
-  
-</div>
+
 <main class="content" id="quarto-document-content">
 
 <header id="title-block-header" class="quarto-title-block default">
@@ -66,7 +98,7 @@ ul.task-list li input[type="checkbox"] {
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">August 1, 2024</p>
+      <p class="date">December 21, 2026</p>
     </div>
   </div>
   
@@ -78,22 +110,136 @@ ul.task-list li input[type="checkbox"] {
 </header>
 
 
-<p>Your first three competition assignments culminated in the construction of a simple linear regression model and the submission of your first set of predictions to Kaggle. In recent class meetings, you’ve learned about how to construct and interpret multiple linear regression models, including those with categorical predictors. You’ll be improving your first model in this assignment and submitting an updated set of predictions.</p>
+<p>Your first three competition assignments culminated in the construction of a simple linear regression model and the submission of your first set of predictions to Kaggle. In recent class meetings, you’ve learned about how to construct and interpret multiple linear regression models. You’ll be improving your first model in this assignment and submitting an updated set of predictions.</p>
 <ol type="1">
 <li><p>Re-open the Quarto Notebook that contains your work from the first three competition assignments. Run all of the code from that notebook – you may want to comment out the line where you are writing out the csv file – there’s no need to do that again (for now).</p></li>
-<li><p>Add a new section to your analytics report titled <em>Model Interpretation and Inference</em>. Add an interpretation of the association between your predictor variable used in your simple linear regressor and the response to this section of your notebook.</p></li>
+<li><p>In the section titled <em>Model Interpretation and Inference</em>, add an interpretation of the association between your predictor variable used in your simple linear regressor and the response if you haven’t done so already.</p></li>
 <li><p>Return to your <em>Model Construction</em> section and discuss the limitations/shortcomings of your simple linear regression model.</p></li>
-<li><p>Identify and discuss additional predictors which could be added to your model to improve its performance.</p></li>
-<li><p>Use the <code>{tidymodels}</code> framework to build a multiple linear regression model to predict your <em>response</em> variable using the predictors you’ve chosen. Include at least one of the categorical predictors available to you.</p></li>
-<li><p>Assess your model’s performance using what you’ve learned about model assessment techniques. Again, you should use the <code>validation</code> data for this purpose but please leave the <code>test</code> set untouched.</p></li>
-<li><p>Use your model to <code>augment()</code> the competition data with predictions just like you did in Competition Assignment 3. Write those predictions out to a csv file and submit your new model’s predictions for scoring on our In-Class Kaggle Competition site.</p></li>
-<li><p>Navigate to our competition site on Kaggle and use the <em>Submission</em> button to make your second submission for scoring on Kaggle. You’ll upload your csv file and then see where your new set of predictions falls on the leaderboard.</p></li>
-<li><p>Return to your notebook and add interpretations of your new model to the <em>Model Interpretations and Inference</em> section of your report.</p></li>
+<li><p>Identify and discuss additional predictors which could be added to your model to improve its performance. Justify those choices using the results of your <em>Exploratory Data Analysis</em> as well as intuition.</p></li>
+<li><p>Use the <code>{tidymodels}</code> framework to build a multiple linear regression model to predict your <em>response</em> variable using the predictors you’ve chosen. Don’t include any categorical predictors just yet.</p></li>
+</ol>
+<ul>
+<li><em>Note.</em> It’s likely that at least some of your chosen predictors have missing values. You’ll need to <em>impute</em> those so that your model can accommodate “missingness”. There are lots of imputation strategies – for now, just use the <em>median</em>. You’ll add the imputation step as a transformation on your recipe using code like what appears below.</li>
+</ul>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>slr_rec <span class="ot">&lt;-</span> <span class="fu">recipe</span>(response <span class="sc">~</span> my_predictor1 <span class="sc">+</span> my_predictor2 <span class="sc">+</span> ... <span class="sc">+</span> my_predictorK, </span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>                  <span class="at">data =</span> train) <span class="sc">|&gt;</span> <span class="co">#replace response and my_predictors</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">step_impute_median</span>(<span class="fu">all_numeric_predictors</span>())</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<ol start="6" type="1">
+<li><p>Assess your model’s performance using what you’ve learned about model assessment techniques. Again, you should use the <code>validation</code> data for this purpose but please leave the <code>test</code> set untouched (remember to use a back-transformation if necessary – see Competition Assignment 3). Make sure to provide a robust discussion here and compare your multiple linear regression model’s performance to that of your simple linear regression model.</p></li>
+<li><p>Use your model to <code>augment()</code> the competition data with predictions just like you did in Competition Assignment 3, using a back-transformation if necessary. Write those predictions out to a csv file and submit your new model’s predictions for scoring on our In-Class Kaggle Competition site.</p></li>
+<li><p>Navigate to our competition site on Kaggle and use the <em>Submission</em> button to make your next submission for scoring on Kaggle. You’ll upload your csv file and then see where your new set of predictions falls on the leaderboard.</p></li>
+<li><p>Return to your notebook and add interpretations of your new model to the <em>Model Interpretation and Inference</em> section of your report.</p></li>
 <li><p>Render your notebook and submit the HTML and qmd files as usual on BrightSpace using the Competition Assignment 4 folder.</p></li>
 </ol>
 <center>
 As always, reach out on Slack with questions.<br> – Dr.&nbsp;G
 </center>
+<section id="competition-assignment-4-rubric-10-points" class="level2">
+<h2 class="anchored" data-anchor-id="competition-assignment-4-rubric-10-points">Competition Assignment 4 Rubric (10 points)</h2>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Limitations of the simple model (0–1)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>1:</code> The Model Construction section discusses specific shortcomings of the simple linear regression, such as omitted predictors, linearity, or the log transformation.</p>
+<p><code>0:</code> Missing, or only generic statements.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Predictor selection and justification (0–2)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>2:</code> Each added predictor is named and justified with a specific EDA result or a clear domain argument. No categorical predictors are included.</p>
+<p><code>1:</code> Predictors are named, but some justifications are vague or cite no evidence.</p>
+<p><code>0:</code> No predictors are added, or they’re unjustified.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Model build and imputation (0–2)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>2:</code> A multiple linear regression is built with a {tidymodels} recipe and workflow. Median imputation is applied to all numeric predictors with missing values, and the code runs.</p>
+<p><code>1:</code> The model runs, but imputation or the workflow is incomplete, or a predictor with missing values is left out of the imputation step.</p>
+<p><code>0:</code> No model, or it doesn’t run.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Validation assessment and comparison (0–2)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>2:</code> Validation RMSE in dollars is reported for both models. The discussion explains whether the added predictors helped and by how much, and the test set is untouched.</p>
+<p><code>1:</code> Both RMSEs are reported, but the comparison or discussion is thin, or the metric isn’t in original units.</p>
+<p><code>0:</code> No assessment, or the test set is used.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Predictions file (0–1)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>1:</code> <code>augment()</code> is applied to the competition data, the file has exactly two columns named <code>subscriber_id</code> and <code>charges</code>, the back-transformation is applied if the response was logged, and <code>write.csv()</code> uses <code>row.names = FALSE</code>.</p>
+<p><code>0:</code> Any of these is missing or wrong.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Interpretation and inference (0–1)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>1:</code> The Model Interpretation and Inference section includes an interpretation of the simple linear model’s predictor and the coefficient of the multiple linear regression model, in context.</p>
+<p><code>0:</code> Missing, or only one model is interpreted.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Render and submission (0–1)
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><code>1:</code> A second Kaggle submission was made, the notebook renders to HTML without errors, and both the .qmd and .html files are submitted to the correct BrightSpace folder.</p>
+<p><code>0:</code> Any of these is missing.</p>
+</div>
+</div>
+</section>
 
 </main>
 <!-- /main column -->
@@ -132,18 +278,7 @@ window.document.addEventListener("DOMContentLoaded", function (event) {
     }
     return false;
   }
-  const clipboard = new window.ClipboardJS('.code-copy-button', {
-    text: function(trigger) {
-      const codeEl = trigger.previousElementSibling.cloneNode(true);
-      for (const childEl of codeEl.children) {
-        if (isCodeAnnotation(childEl)) {
-          childEl.remove();
-        }
-      }
-      return codeEl.innerText;
-    }
-  });
-  clipboard.on('success', function(e) {
+  const onCopySuccess = function(e) {
     // button target
     const button = e.trigger;
     // don't keep focus
@@ -175,7 +310,29 @@ window.document.addEventListener("DOMContentLoaded", function (event) {
     }, 1000);
     // clear code selection
     e.clearSelection();
+  }
+  const getTextToCopy = function(trigger) {
+      const codeEl = trigger.previousElementSibling.cloneNode(true);
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+  }
+  const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+    text: getTextToCopy
   });
+  clipboard.on('success', onCopySuccess);
+  if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+    // For code content inside modals, clipBoardJS needs to be initialized with a container option
+    // TODO: Check when it could be a function (https://github.com/zenorocha/clipboard.js/issues/860)
+    const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+      text: getTextToCopy,
+      container: window.document.getElementById('quarto-embedded-source-code-modal')
+    });
+    clipboardModal.on('success', onCopySuccess);
+  }
     var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
     var mailtoRegex = new RegExp(/^mailto:/);
       var filterRegex = new RegExp('/' + window.location.host + '/');
@@ -183,7 +340,7 @@ window.document.addEventListener("DOMContentLoaded", function (event) {
         return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
     }
     // Inspect non-navigation links and adorn them if external
- 	var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool)');
+ 	var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
     for (var i=0; i<links.length; i++) {
       const link = links[i];
       if (!isInternal(link.href)) {

@@ -5,30 +5,111 @@ format: html
 date: today
 date-format: long
 theme: flatly
-toc: true
 ---
 
-Your first three competition assignments culminated in the construction of a simple linear regression model and the submission of your first set of predictions to Kaggle. In recent class meetings, you've learned about how to construct and interpret multiple linear regression models, including those with categorical predictors. You'll be improving your first model in this assignment and submitting an updated set of predictions.
+Your first three competition assignments culminated in the construction of a simple linear regression model and the submission of your first set of predictions to Kaggle. In recent class meetings, you've learned about how to construct and interpret multiple linear regression models. You'll be improving your first model in this assignment and submitting an updated set of predictions.
 
 1. Re-open the Quarto Notebook that contains your work from the first three competition assignments. Run all of the code from that notebook -- you may want to comment out the line where you are writing out the csv file -- there's no need to do that again (for now).
 
-2. Add a new section to your analytics report titled *Model Interpretation and Inference*. Add an interpretation of the association between your predictor variable used in your simple linear regressor and the response to this section of your notebook.
+2. In the section titled *Model Interpretation and Inference*, add an interpretation of the association between your predictor variable used in your simple linear regressor and the response if you haven't done so already.
 
 3. Return to your *Model Construction* section and discuss the limitations/shortcomings of your simple linear regression model.
 
-4. Identify and discuss additional predictors which could be added to your model to improve its performance.
+4. Identify and discuss additional predictors which could be added to your model to improve its performance. Justify those choices using the results of your *Exploratory Data Analysis* as well as intuition.
 
-5. Use the `{tidymodels}` framework to build a multiple linear regression model to predict your *response* variable using the predictors you've chosen. Include at least one of the categorical predictors available to you.
+5. Use the `{tidymodels}` framework to build a multiple linear regression model to predict your *response* variable using the predictors you've chosen. Don't include any categorical predictors just yet.
 
-6. Assess your model's performance using what you've learned about model assessment techniques. Again, you should use the `validation` data for this purpose but please leave the `test` set untouched. 
+  + *Note.* It's likely that at least some of your chosen predictors have missing values. You'll need to *impute* those so that your model can accommodate "missingness". There are lots of imputation strategies -- for now, just use the *median*. You'll add the imputation step as a transformation on your recipe using code like what appears below.
+  
+```{r}
+#| echo: true
+#| eval: false
 
-7. Use your model to `augment()` the competition data with predictions just like you did in Competition Assignment 3. Write those predictions out to a csv file and submit your new model's predictions for scoring on our In-Class Kaggle Competition site. 
+slr_rec <- recipe(response ~ my_predictor1 + my_predictor2 + ... + my_predictorK, 
+                  data = train) |> #replace response and my_predictors
+  step_impute_median(all_numeric_predictors())
+```
 
-8. Navigate to our competition site on Kaggle and use the *Submission* button to make your second submission for scoring on Kaggle. You'll upload your csv file and then see where your new set of predictions falls on the leaderboard.
+6. Assess your model's performance using what you've learned about model assessment techniques. Again, you should use the `validation` data for this purpose but please leave the `test` set untouched (remember to use a back-transformation if necessary -- see Competition Assignment 3). Make sure to provide a robust discussion here and compare your multiple linear regression model's performance to that of your simple linear regression model.
 
-9. Return to your notebook and add interpretations of your new model to the *Model Interpretations and Inference* section of your report.
+7. Use your model to `augment()` the competition data with predictions just like you did in Competition Assignment 3, using a back-transformation if necessary. Write those predictions out to a csv file and submit your new model's predictions for scoring on our In-Class Kaggle Competition site. 
+
+8. Navigate to our competition site on Kaggle and use the *Submission* button to make your next submission for scoring on Kaggle. You'll upload your csv file and then see where your new set of predictions falls on the leaderboard.
+
+9. Return to your notebook and add interpretations of your new model to the *Model Interpretation and Inference* section of your report.
 
 10. Render your notebook and submit the HTML and qmd files as usual on BrightSpace using the Competition Assignment 4 folder.
 
 <center>As always, reach out on Slack with questions.<br/>
 -- Dr. G</center>
+
+## Competition Assignment 4 Rubric (10 points)
+
+:::{.callout-note}
+## Limitations of the simple model (0–1)
+
+`1:` The Model Construction section discusses specific shortcomings of the simple linear regression, such as omitted predictors, linearity, or the log transformation.
+
+`0:` Missing, or only generic statements.
+
+:::
+
+:::{.callout-note}
+## Predictor selection and justification (0–2)
+
+`2:` Each added predictor is named and justified with a specific EDA result or a clear domain argument. No categorical predictors are included.
+
+`1:` Predictors are named, but some justifications are vague or cite no evidence.
+
+`0:` No predictors are added, or they're unjustified.
+
+:::
+
+:::{.callout-note}
+## Model build and imputation (0–2)
+
+`2:` A multiple linear regression is built with a {tidymodels} recipe and workflow. Median imputation is applied to all numeric predictors with missing values, and the code runs.
+
+`1:` The model runs, but imputation or the workflow is incomplete, or a predictor with missing values is left out of the imputation step.
+
+`0:` No model, or it doesn't run.
+
+:::
+
+:::{.callout-note}
+## Validation assessment and comparison (0–2)
+
+`2:` Validation RMSE in dollars is reported for both models. The discussion explains whether the added predictors helped and by how much, and the test set is untouched.
+
+`1:` Both RMSEs are reported, but the comparison or discussion is thin, or the metric isn't in original units.
+
+`0:` No assessment, or the test set is used.
+
+:::
+
+:::{.callout-note}
+## Predictions file (0–1)
+
+`1:` `augment()` is applied to the competition data, the file has exactly two columns named `subscriber_id` and `charges`, the back-transformation is applied if the response was logged, and `write.csv()` uses `row.names = FALSE`.
+
+`0:` Any of these is missing or wrong.
+
+:::
+
+:::{.callout-note}
+## Interpretation and inference (0–1)
+
+`1:` The Model Interpretation and Inference section includes an interpretation of the simple linear model's predictor and the coefficient of the multiple linear regression model, in context.
+
+`0:` Missing, or only one model is interpreted.
+
+:::
+
+:::{.callout-note}
+## Render and submission (0–1)
+
+`1:` A second Kaggle submission was made, the notebook renders to HTML without errors, and both the .qmd and .html files are submitted to the correct BrightSpace folder.
+
+`0:` Any of these is missing.
+
+:::

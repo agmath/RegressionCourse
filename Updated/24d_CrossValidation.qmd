@@ -1,0 +1,1154 @@
+---
+title: "Model Performance Expectations: Cross-Validation"
+author: Dr. Gilbert
+format:
+  revealjs:
+    smaller: true
+date: today
+date-format: long
+theme: serif
+incremental: true
+---
+
+```{r global-options, include=FALSE}
+library(tidyverse)
+library(tidymodels)
+library(kableExtra)
+tidymodels_prefer()
+
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+
+ems <- read_csv("https://raw.githubusercontent.com/agmath/RegressionCourse/refs/heads/main/Updated/ems_response_times.csv")
+
+options(kable_styling_bootstrap_options = c("hover", "striped"))
+options(knitr.kable.NA = "--")
+options(scipen = 999)
+
+# Helpers for formatting numbers compactly in slide text
+f1 <- function(x) sprintf("%.1f", x)
+f2 <- function(x) sprintf("%.2f", x)
+f3 <- function(x) sprintf("%.3f", x)
+
+# One model specification for the whole day
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+
+# ---- Toy-data helpers (data with columns `x` and `y`) ----
+# step_poly() uses *orthogonal* polynomials by default, which keeps high degrees numerically stable
+poly_fit <- function(data, degree){
+  rec <- recipe(y ~ x, data = data)
+
+  if(degree > 1){
+    rec <- rec |>
+      step_poly(x, degree = degree)
+  }
+
+  workflow() |>
+    add_model(lr_spec) |>
+    add_recipe(rec) |>
+    fit(data)
+}
+
+rmse_xy <- function(fit, data){
+  rmse_vec(data$y, predict(fit, data)$.pred)
+}
+
+my_metrics <- metric_set(rsq, rmse)
+
+# ---- EMS helpers ----
+make_rec <- function(degree, data){
+  recipe(response_time_min ~ distance_mi + traffic_index + priority +
+           zone + call_type + road_type, data = data) |>
+    step_impute_median(traffic_index) |>
+    step_unknown(road_type) |>
+    step_novel(all_nominal_predictors()) |>
+    step_poly(distance_mi, traffic_index, degree = degree) |>
+    step_dummy(all_nominal_predictors()) |>
+    step_zv(all_predictors())
+}
+
+fit_degree <- function(degree, data){
+  workflow() |>
+    add_model(lr_spec) |>
+    add_recipe(make_rec(degree, data)) |>
+    fit(data)
+}
+
+rmse_on <- function(fit, data){
+  preds <- fit |> augment(data)
+  rmse_vec(preds$response_time_min, preds$.pred)
+}
+
+# The same split we've used all semester
+set.seed(11252026)
+
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train <- training(data_splits)
+validation <- validation(data_splits)
+test <- testing(data_splits)
+
+#Set ggplot base theme
+theme_set(theme_bw(base_size = 16))
+```
+
+```{css}
+code.sourceCode {
+  font-size: 1.3em;
+  /* or try font-size: xx-large; */
+}
+
+a {
+  color: purple;
+}
+
+a:link {
+  color: purple;
+}
+
+a:visited {
+  color: purple;
+}
+```
+
+## Reminders from Last Time
+
+<div style="font-size:17pt">
+
+```{r}
+#| include: false
+
+# The "mystery data" from last time (same code, same seed)
+set.seed(2026)
+num_train <- 30
+num_val <- 300
+total_obs <- num_train + num_val
+
+mystery_data <- tibble(
+  x = runif(total_obs, 0, 100),
+  y = 0.01*(x - 20)*(x - 60)*(x - 80) + rnorm(total_obs, 0, 200),
+  set = c(rep("train", num_train), rep("validation", num_val))
+)
+
+training_data <- mystery_data |>
+  filter(set == "train")
+
+val_data <- mystery_data |>
+  filter(set == "validation")
+
+degrees <- c(1, 2, 3, 5, 11)
+
+mystery_fits <- degrees |>
+  set_names(c("Straight Line", "Quadratic", "Cubic", "Fifth Degree", "Eleventh Degree")) |>
+  map(\(d) poly_fit(training_data, d))
+
+mystery_grid <- tibble(x = seq(0, 100, length.out = 500))
+
+plotting_data <- mystery_grid |>
+  bind_cols(map(mystery_fits, \(f) predict(f, mystery_grid)$.pred) |> as_tibble()) |>
+  pivot_longer(-x, names_to = "model", values_to = "prediction") |>
+  mutate(model = factor(model, levels = names(mystery_fits)))
+
+metrics_for <- function(fit, data){
+  fit |>
+    augment(data) |>
+    my_metrics(y, .pred) |>
+    select(.metric, .estimate) |>
+    pivot_wider(names_from = .metric, values_from = .estimate)
+}
+
+train_results <- tibble(model = names(mystery_fits), degree = degrees) |>
+  mutate(metrics = map(mystery_fits, \(f) metrics_for(f, training_data))) |>
+  unnest(metrics)
+
+val_results <- tibble(model = names(mystery_fits), degree = degrees) |>
+  mutate(metrics = map(mystery_fits, \(f) metrics_for(f, val_data))) |>
+  unnest(metrics)
+
+best_degree <- val_results |>
+  slice_min(rmse, n = 1, with_ties = FALSE) |>
+  pull(degree)
+
+best_val_rmse <- val_results |>
+  slice_min(rmse, n = 1, with_ties = FALSE) |>
+  pull(rmse)
+```
+
+:::{.fragment}
+
+Last time, we trained models of increasing flexibility on `r nrow(training_data)` observations, and then assessed each of them on `r nrow(val_data)` *validation* observations that they had never seen
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| fig.align: center
+#| fig.height: 4.5
+#| fig.width: 10
+
+ggplot() +
+  geom_point(data = training_data,
+             aes(x = x, y = y),
+             size = 3) +
+  geom_line(data = plotting_data,
+            aes(x = x, y = prediction, color = model),
+            linewidth = 1.1) +
+  coord_cartesian(ylim = range(training_data$y) * 1.5) +
+  facet_wrap(~ model, nrow = 2) +
+  labs(x = "x",
+       y = "y") +
+  theme(legend.position = "none")
+```
+
+:::
+
+</div>
+
+## Reminders from Last Time
+
+<div style="font-size:16pt">
+
+::::{.columns}
+
+:::{.column width="45%"}
+
+:::{.fragment}
+
+```{r}
+train_results |>
+  select(model, degree, training_rmse = rmse) |>
+  left_join(val_results |> select(model, validation_rmse = rmse),
+            by = "model") |>
+  kable(digits = 1,
+        col.names = c("Model", "Degree", "Training RMSE", "Validation RMSE")) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+:::{.column width="55%"}
+
+:::{.fragment}
+
+```{r}
+#| fig.align: center
+#| fig.height: 4.5
+
+bind_rows(train_results |> mutate(Data = "Training"),
+          val_results |> mutate(Data = "Validation")) |>
+  ggplot(aes(x = degree, y = rmse, color = Data)) +
+  geom_line() +
+  geom_point(shape = "X", size = 8) +
+  scale_color_manual(values = c("Training" = "red", "Validation" = "black")) +
+  scale_x_continuous(breaks = degrees) +
+  scale_y_log10() +
+  labs(x = "Degree",
+       y = "RMSE (log scale)",
+       color = "Error Type",
+       title = "Flexibility and RMSE (Elbow Plot)")
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+> The appropriate level of flexibility is where *validation* error "bottoms out" -- for these data, that's degree `r best_degree`
+
+:::
+
+:::{.fragment}
+
+> We see that the validation RMSE for that model is `r f1(best_val_rmse)`, so we expect our model's typical prediction error to be on the order of `r f1(best_val_rmse)`
+
+:::
+
+</div>
+
+## Motivation
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+Everything seems great!
+
++ We've got a method for solving the bias/variance trade-off problem which will identify a best model from a collection of models of varying flexibility for us
++ We can use that best model's validation error to approximate expectations for how well the model will perform in the future
+
+:::
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+<center>
+
+<font size="100pt">...except...</font>
+
+</center>
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+<center>
+
+<div class="tenor-gif-embed" data-postid="5866217" data-share-method="host" data-aspect-ratio="1.33333" data-width="75%"><a href="https://tenor.com/view/futurama-bender-catch-theres-always-a-catch-gif-5866217">Futurama Bender GIF</a>from <a href="https://tenor.com/search/futurama-gifs">Futurama GIFs</a></div> <script type="text/javascript" async src="https://tenor.com/embed.js"></script>
+
+</center>
+
+:::
+
+:::
+
+::::
+
+</div>
+
+## Motivation
+
+<div style="font-size:16pt">
+
+```{r}
+#| include: false
+
+# Fresh data from the same population: 75 training observations and 25 validation observations
+toy_draw <- function(seed, num_train = 75, num_val = 25){
+  set.seed(seed)
+  n <- num_train + num_val
+
+  dat <- tibble(
+    x = runif(n, 0, 100),
+    y = 1e-2*(x - 20)*(x - 60)*(x - 80) + rnorm(n, 0, 200)
+  )
+
+  tr <- dat |> slice(1:num_train)
+  va <- dat |> slice((num_train + 1):n)
+
+  tibble(degree = c(1, 2, 3, 5, 11)) |>
+    mutate(fit = map(degree, \(d) poly_fit(tr, d)),
+           training_rmse = map_dbl(fit, \(f) rmse_xy(f, tr)),
+           validation_rmse = map_dbl(fit, \(f) rmse_xy(f, va))) |>
+    select(-fit)
+}
+
+draw_a <- toy_draw(7)
+draw_b <- toy_draw(6)
+
+best_a <- draw_a |> slice_min(validation_rmse, n = 1, with_ties = FALSE)
+best_b <- draw_b |> slice_min(validation_rmse, n = 1, with_ties = FALSE)
+```
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+**With a New Training Set:**
+
+```{r}
+draw_a |>
+  arrange(validation_rmse) |>
+  kable(digits = 1,
+        col.names = c("Degree", "Training RMSE", "Validation RMSE")) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+**And Another One:**
+
+```{r}
+draw_b |>
+  arrange(validation_rmse) |>
+  kable(digits = 1,
+        col.names = c("Degree", "Training RMSE", "Validation RMSE")) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+The first data set says the best model is the one with degree `r best_a$degree`, with a validation RMSE of `r f1(best_a$validation_rmse)`. The second says it's the one with degree `r best_b$degree`, with a validation RMSE of `r f1(best_b$validation_rmse)`. Same population, same process -- different answers.
+
+:::
+
+</div>
+
+## Our Method is Unstable!
+
+<div style="font-size:16pt">
+
+```{r}
+#| include: false
+
+toy_trial <- function(trial, data, degrees = c(1, 2, 3, 5)){
+  toy_splits <- initial_split(data)
+  toy_train <- training(toy_splits)
+  toy_val <- testing(toy_splits)
+
+  tibble(trial = trial, degree = degrees) |>
+    mutate(fit = map(degree, \(d) poly_fit(toy_train, d)),
+           Training = map_dbl(fit, \(f) rmse_xy(f, toy_train)),
+           Validation = map_dbl(fit, \(f) rmse_xy(f, toy_val))) |>
+    select(-fit)
+}
+
+set.seed(345)
+num_points <- 100
+
+toy_data <- tibble(
+  x = runif(num_points, 0, 100),
+  y = 1e-2*(x - 20)*(x - 60)*(x - 80) + rnorm(num_points, 0, 200)
+)
+
+# One data set, ten different training/validation splits
+toy_trials <- map(1:10, \(i) toy_trial(i, toy_data)) |>
+  bind_rows()
+
+best_by_trial <- toy_trials |>
+  group_by(trial) |>
+  slice_min(Validation, n = 1, with_ties = FALSE) |>
+  ungroup()
+
+n_cubic <- sum(best_by_trial$degree == 3)
+
+cubic_val <- toy_trials |>
+  filter(degree == 3)
+```
+
+:::{.fragment}
+
+Here's a single data set with `r num_points` observations, split into training and validation sets ten different ways
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| fig.align: center
+#| fig.height: 5
+#| fig.width: 11
+
+toy_trials |>
+  pivot_longer(c(Training, Validation),
+               names_to = "Error Type",
+               values_to = "rmse") |>
+  ggplot(aes(x = degree, y = rmse, color = `Error Type`)) +
+  geom_point(aes(shape = `Error Type`), size = 3) +
+  geom_line() +
+  scale_color_manual(values = c("Validation" = "black", "Training" = "red")) +
+  scale_x_continuous(breaks = c(1, 2, 3, 5)) +
+  labs(x = "Flexibility (Degree)",
+       y = "RMSE") +
+  facet_wrap(~ trial, nrow = 2)
+```
+
+:::
+
+:::{.fragment}
+
+We fairly reliably identify the third degree model as optimal. Even in cases where a higher-order model wins out, the reduction in validation RMSE is generally marginal and doesn't justify the increased risk of overfitting.
+
+:::
+
+</div>
+
+## Our Method is Unstable!
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+```{r}
+cubic_val |>
+  select(trial, degree, Training, Validation) |>
+  kable(digits = 1,
+        col.names = c("Trial", "Degree", "Training RMSE", "Validation RMSE")) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+:::{.fragment}
+
+...but those performance estimates are wild!
+
+:::
+
+:::{.fragment}
+
+Depending on the validation set, we could be claiming that our model's typical prediction error is on the order of `r f1(min(cubic_val$Validation))` or `r f1(max(cubic_val$Validation))` -- that's a big difference (the difference between the smallest and largest is `r 100*round((max(cubic_val$Validation) - min(cubic_val$Validation))/min(cubic_val$Validation), 3)` % greater than the most optimistic estimate).
+
+:::
+
+</div>
+
+## Okay, So What's Going On?
+
+<div style="font-size:20pt">
+
+:::{.fragment}
+
+We thought we were doing the right thing with our training/validation split approach all along, but...s
+
+:::
+
+:::{.fragment}
+
+this approach left us very vulnerable to the observations which, by chance, fell into our training and validation sets
+
+:::
+
+:::{.fragment}
+
+Different training data can lead to different models (beyond even just differences in estimated coefficients) and result in quite different performance expectations
+
+:::
+
+:::{.fragment}
+
+We need a framework that leaves us less susceptible to random chance
+
+:::
+
+</div>
+
+## Cross-Validation
+
+<div style="font-size:17pt">
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+![](../cv_meme.jpg)
+
+:::
+
+:::{.column width="50%"}
+
+1. Randomly split available data into *training* and *test* sets -- the test set gets locked away
+2. Randomly split the training set into $k$ *folds*
+3. For each individual fold...
+
+    + Keep that fold as a *hold-out* set
+    + Train your model on all remaining folds
+    + Assess the resulting model on the *hold-out*
+    + Store the resulting performance metric
+    + Forget the learned coefficients
+
+4. Average your $k$ performance estimates together
+
+:::
+
+::::
+
+:::{.fragment}
+
+> The resulting estimate is our *cross-validation performance estimate*, which is **much** more stable than a performance estimate from a single model on a single hold-out set
+
+:::
+
+</div>
+
+## Seeing Cross-Validation
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Here's what the process looks like with $k = 5$ folds
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| fig.align: center
+#| fig.height: 4
+#| fig.width: 10
+
+k_demo <- 5
+
+fold_layout <- crossing(model_fit = 1:k_demo, block = 1:(k_demo + 1)) |>
+  mutate(role = case_when(block == k_demo + 1 ~ "Test (locked)",
+                          block == model_fit ~ "Hold-out",
+                          TRUE ~ "Training"),
+         block_label = factor(if_else(block <= k_demo, paste("Fold", block), "Test"),
+                              levels = c(paste("Fold", 1:k_demo), "Test")))
+
+ggplot(fold_layout, aes(x = block_label, y = model_fit, fill = role)) +
+  geom_tile(color = "white", linewidth = 1.5) +
+  geom_text(aes(label = role, color = role), size = 5) +
+  scale_fill_manual(values = c("Training" = "grey80",
+                               "Hold-out" = "purple",
+                               "Test (locked)" = "black")) +
+  scale_color_manual(values = c("Training" = "black",
+                                "Hold-out" = "white",
+                                "Test (locked)" = "white")) +
+  scale_y_reverse(breaks = 1:k_demo) +
+  scale_x_discrete(position = "top") +
+  labs(x = "",
+       y = "Model Fit") +
+  theme(legend.position = "none",
+        panel.grid = element_blank())
+```
+
+:::
+
+:::{.fragment}
+
+Every observation in our training set is used for *assessment* exactly once, and for *training* in the other $k - 1$ model fits. The test set never gets touched.
+
+:::
+
+</div>
+
+## About Cross-Validation
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+The following observations are worth calling out
+
+:::
+
++ Even when you are using cross-validation, you should initially split your data into a *training* and final *testing* set
+
+  + That testing set will remain hidden and untouched as a final check before you send a model into "production"
+  + You'll no longer need a separate *validation* set though -- the folds take over that job
+
++ Common choices for $k$ in *$k$-fold cross-validation* are $k = 5$ and $k = 10$
++ A special case of $k$-fold cross-validation sets $k = n$ so that each observation sits in its own *fold* -- this is referred to as *leave one out cross-validation* (LOOCV)
++ Since we are training and assessing multiple models, *cross-validation* is a more computationally intensive approach than we've taken thus far
+
+  + More *folds* means more model fits and assessments, so more compute time
+
++ Folds are assigned randomly, so set a seed before creating them if you want your results to be reproducible
++ *Cross-validation* results in performance estimates, but does not result in a fitted model!
+
+  + For each fold, before fitting our model, the model fitted prior is obliterated
+  + **Important Restatement:** *Cross-validation* assesses models; it does not fit them
+
+</div>
+
+## Is Cross-Validation Really More Stable?
+
+<div style="font-size:15pt">
+
+:::{.fragment}
+
+Let's test that claim with the EMS data. We'll take $400$ randomly-chosen calls from `train` and fit a third-degree model to them. Then we'll estimate how well that model will perform using
+
+:::
+
+::::{.columns}
+
+:::{.column width="35%"}
+
++ a single $75/25$ training/validation split of those $400$ calls, and
++ $10$-fold cross-validation on those $400$ calls
+
+:::{.fragment}
+
+To see which estimate is closer to the truth, we'll also measure how a model trained on all $400$ calls performs on all `r format(nrow(validation), big.mark = ",")` of our `validation` calls. Then we'll repeat the whole thing with $29$ other randomly-chosen sets of $400$ calls.
+
+:::
+
+:::
+
+:::{.column width="65%"}
+
+```{r}
+#| echo: false
+#| eval: true
+
+estimate_once <- function(seed){
+  set.seed(seed)
+  pool <- train |>
+    slice_sample(n = 400)
+
+  # What we are trying to estimate: performance on lots of new calls
+  truth <- fit_degree(3, pool) |>
+    rmse_on(validation)
+
+  # A single 75/25 split of the pool
+  pool_split <- initial_split(pool, prop = 0.75)
+  single <- fit_degree(3, training(pool_split)) |>
+    rmse_on(testing(pool_split))
+
+  # 10-fold cross-validation on the pool
+  cv <- workflow() |>
+    add_model(lr_spec) |>
+    add_recipe(make_rec(3, pool)) |>
+    fit_resamples(vfold_cv(pool, v = 10),
+                  metrics = metric_set(rmse)) |>
+    collect_metrics() |>
+    pull(mean)
+
+  tibble(seed = seed,
+         truth = truth,
+         `Single Split` = single,
+         `10-Fold CV` = cv)
+}
+
+estimates <- map(300:350, estimate_once) |>
+  bind_rows() |>
+  pivot_longer(c(`Single Split`, `10-Fold CV`),
+               names_to = "Method",
+               values_to = "estimate") |>
+  mutate(Method = factor(Method, levels = c("Single Split", "10-Fold CV")),
+         error = estimate - truth)
+
+method_summary <- estimates |>
+  group_by(Method) |>
+  summarize(mae = mean(abs(error)),
+            lowest = min(estimate),
+            highest = max(estimate))
+
+mae_single <- method_summary |> filter(Method == "Single Split") |> pull(mae)
+mae_cv <- method_summary |> filter(Method == "10-Fold CV") |> pull(mae)
+```
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-align: center
+#| fig.height: 3.4
+#| fig.width: 9
+
+ggplot(estimates, aes(x = Method, y = error)) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_jitter(width = 0.1, size = 3, alpha = 0.7) +
+  labs(x = "",
+       y = "Estimate - Truth (minutes)")
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+A single split was off by `r f2(mae_single)` minutes on average, while cross-validation was off by `r f2(mae_cv)`. The single-split estimates ranged from `r f1(method_summary$lowest[1])` to `r f1(method_summary$highest[1])` minutes, while the cross-validation estimates ranged from `r f1(method_summary$lowest[2])` to `r f1(method_summary$highest[2])`. Cross-validation isn't magic -- it just averages over many "tests" instead of betting everything on one.
+
+:::
+
+</div>
+
+## Implementing *Cross-Validation* in `{tidymodels}`
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+Largely, things will remain the same -- we'll start with a *model specification*, then declare a *recipe*, and package the model and recipe together into a *workflow*
+
+:::
+
+:::{.fragment}
+
+There will be three main differences though
+
+1. After we split our data into *training* and *test* sets, we'll split our training set into folds using the `vfold_cv()` function
+
+2. Rather than using the `fit()` function to *fit* our model to the training data, we'll use `fit_resamples()` to fit and assess along each fold (resample)
+
+3. The result of `fit_resamples()` will be a set of performance metrics calculated on each fold -- we'll obtain these using the `collect_metrics()` function
+
+:::
+
+:::{.fragment}
+
+Let's see this in action with our familiar EMS data
+
+:::
+
+</div>
+
+## Implementing *Cross-Validation* in `{tidymodels}`
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+Since we no longer need a separate *validation* set, we'll merge those calls back into our training data. Our `test` set is exactly the same one as always!
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+#| code-line-numbers: "|1-2|4-5|7-8"
+
+set.seed(11252026)
+data_splits <- initial_validation_split(ems, prop = c(0.8, 0.15))
+
+train_all <- bind_rows(training(data_splits), validation(data_splits))
+test <- testing(data_splits)
+
+set.seed(1218)
+ems_folds <- vfold_cv(train_all, v = 10)
+```
+
+:::
+
+:::{.fragment}
+
+Note that, moving forward, you won't split data using `initial_validation_split()` any more. Instead, you'll use `initial_split()`, which results in just a training and test set.
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+set.seed(11252026)
+data_splits <- initial_split(ems, prop = 0.8)
+
+train <- training(data_splits)
+test <- testing(data_splits)
+
+set.seed(1218)
+ems_folds <- vfold_cv(train, v = 10)
+```
+
+:::
+
+</div>
+
+## Implementing *Cross-Validation* in `{tidymodels}`
+
+<div style="font-size:18pt">
+
+:::{.fragment}
+
+We'll use the same third-degree model for `distance_mi` and `traffic_index` that we worked with last time
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+#| code-line-numbers: "|1-2|4-11|9|13-15|17-18"
+
+lr_spec <- linear_reg() |>
+  set_engine("lm")
+
+lr_rec <- recipe(response_time_min ~ distance_mi + traffic_index + priority +
+                   zone + call_type + road_type, data = train_all) |>
+  step_impute_median(traffic_index) |>
+  step_unknown(road_type) |>
+  step_novel(all_nominal_predictors()) |>
+  step_poly(distance_mi, traffic_index, degree = 3) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors())
+
+lr_wf <- workflow() |>
+  add_model(lr_spec) |>
+  add_recipe(lr_rec)
+
+lr_results <- lr_wf |>
+  fit_resamples(ems_folds)
+```
+
+:::
+
+:::{.fragment}
+
+The recipe is re-estimated using only the training portion of each split, so the hold-out fold never influences the imputation, the polynomial terms, or anything else.
+
+:::
+
+</div>
+
+## Implementing *Cross-Validation* in `{tidymodels}`
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+Now that we've run cross-validation, it's time to collect the results!
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+lr_results |>
+  collect_metrics()
+```
+
+:::
+
+```{r}
+#| echo: false
+#| eval: true
+
+cv_metrics <- lr_results |>
+  collect_metrics()
+
+cv_rmse <- cv_metrics |>
+  filter(.metric == "rmse") |>
+  pull(mean)
+
+cv_rmse_se <- cv_metrics |>
+  filter(.metric == "rmse") |>
+  pull(std_err)
+```
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+cv_metrics |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::{.fragment}
+
+> We see that the *cross-validation* RMSE is about `r f2(cv_rmse)` minutes, so we expect our model's typical response time prediction error to be on the order of `r f2(cv_rmse)` minutes. The standard error of `r f3(cv_rmse_se)` is a rough gauge of how much the fold-by-fold RMSEs bounce around. It's only a rough gauge, since the folds share most of their training data.
+
+:::
+
+</div>
+
+## Implementing *Cross-Validation* in `{tidymodels}`
+
+<div style="font-size:17pt">
+
+:::{.fragment}
+
+We can also see the results on each fold -- I'll do a bit of extra manipulation (not shown here) so that we can see both RMSE and $R^2$ metrics side-by-side
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: false
+
+lr_results |>
+  collect_metrics(summarize = FALSE)
+```
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: false
+#| eval: true
+
+lr_results |>
+  collect_metrics(summarize = FALSE) |>
+  pivot_wider(id_cols = id, names_from = .metric, values_from = .estimate) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 16)
+```
+
+:::
+
+</div>
+
+## Comparing Models with *Cross-Validation*
+
+<div style="font-size:16pt">
+
+:::{.fragment}
+
+Cross-validation is how we compare candidate models. Here, our candidates are polynomial models of degree $1$ through $6$. Notice that we assess every one of them on the *same* folds, so that differences between models aren't just differences in the luck of the split:
+
+:::
+
+:::{.fragment}
+
+```{r}
+#| echo: true
+#| eval: true
+#| code-line-numbers: "|1-2|3-7|8-9"
+
+cv_by_degree <- 1:6 |>
+  set_names() |>
+  map(\(d) workflow() |>
+        add_model(lr_spec) |>
+        add_recipe(make_rec(d, train_all)) |>
+        fit_resamples(ems_folds, metrics = metric_set(rmse)) |>
+        collect_metrics()) |>
+  bind_rows(.id = "degree") |>
+  mutate(degree = as.integer(degree))
+```
+
+:::
+
+</div>
+
+## Comparing Models with *Cross-Validation*
+
+<div style="font-size:16pt">
+
+```{r}
+#| include: false
+
+best_row <- cv_by_degree |>
+  slice_min(mean, n = 1, with_ties = FALSE)
+
+cutoff <- best_row$mean + best_row$std_err
+
+simplest_degree <- cv_by_degree |>
+  filter(mean <= cutoff) |>
+  slice_min(degree, n = 1, with_ties = FALSE) |>
+  pull(degree)
+```
+
+::::{.columns}
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+cv_by_degree |>
+  select(degree, mean, std_err) |>
+  kable(digits = 3,
+        col.names = c("Degree", "CV RMSE", "Std. Error")) |>
+  kable_styling(font_size = 18)
+```
+
+:::
+
+:::
+
+:::{.column width="50%"}
+
+:::{.fragment}
+
+```{r}
+#| fig.align: center
+#| fig.height: 4.5
+
+cv_by_degree |>
+  ggplot(aes(x = degree, y = mean)) +
+  geom_hline(yintercept = cutoff, linetype = "dashed", color = "purple") +
+  geom_errorbar(aes(ymin = mean - std_err, ymax = mean + std_err),
+                width = 0.15) +
+  geom_point(shape = "X", size = 6) +
+  scale_x_continuous(breaks = 1:6) +
+  labs(x = "Degree",
+       y = "Cross-Validation RMSE (minutes)")
+```
+
+:::
+
+:::
+
+::::
+
+:::{.fragment}
+
+The lowest cross-validation RMSE belongs to the degree `r best_row$degree` model. The simplest model whose cross-validation RMSE is within one standard error of that one (the dashed line) is the degree `r simplest_degree` model. If the extra flexibility doesn't buy us meaningfully better performance, we should take the more parsimonious model -- this is a handy rule of thumb, but it is not a law.
+
+:::
+
+</div>
+
+## Summary
+
+<div style="font-size:15pt">
+
++ The single *training*/*validation* split approach leaves us too vulnerable to randomness
+
+  + Both our model and performance metrics are extremely sensitive to our training and validation data
+
++ We split our training data into *folds*, using each fold once as a *hold-out* set, training a model on the remaining folds, and assessing the model on the hold-out fold to obtain multiple models and multiple performance assessments
+
+  + Since we have multiple model assessments, some may be on *"hard" tests* while others are on *"easy" tests* so the average performance is a more reliable metric
+  + In taking this cross-validation approach, we no longer need a separate *validation* set -- our *test* set stays locked away for the very end
+  + We can include more of our data as part of the *training* set, which means we get to *learn* from more data as well
+
++ In `{tidymodels}`, we
+
+  1. use `vfold_cv()` on our *training* data to create cross-validation folds
+  2. use `fit_resamples()` on our folds, instead of `fit()` on the training data, to run the cross-validation procedure and obtain performance metrics on each fold
+  3. use `collect_metrics()` to access the cross-validation performance measures
+  4. once you have a best model (lowest cv-RMSE, highest cv-R-squared, etc.), then `fit()` that model to your training data as we've done in the past.
+
+</div>
+
+## Where To Go From Here
+
+:::{.fragment}
+
+That's the end of our coure material for MAT300, but if you want to learn more...
+
+:::
+
++ MAT434 covers modeling in the classification setting, where we wish to explain or predict a group membership as an outcome.
++ CS407 covers machine learning methods in greater depth
+
+:::{.fragment}
+
+Both of these courses continue to leverage cross-validation, explore multiple different model classes, and cover model tuning and optimization procedures.
+
+:::
+
+:::{.fragment}
+
+I hope to see some of you in those courses.
+
+:::
+
+## Next Time...
+
+<center>
+
+<font size="120pt"><br/> Project Work
+</font>
+
+</center>

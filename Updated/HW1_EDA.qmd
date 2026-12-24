@@ -1,0 +1,283 @@
+---
+title: "Homework 1: Data Visualization"
+author: Me, Scientist
+format: html
+date: today
+date-format: long
+theme: flatly
+toc: true
+---
+
+In this homework you'll practice reading, critiquing, and improving data visualizations. You'll interpret plots, repair plots that mislead, and rewrite interpretations that overreach.
+
+**A note on this data.** The flights data is a random sample of 1,000 flights from New York regional airports to O'Hare International in Chicago. We're using it for *exploration only* in this homework. 
+
+A second note: this course treats *statistical learning* as confirmatory and inferential, and *machine learning* as exploratory and predictive. Visualization is an exploratory tool, so for every plot, be clear about what question it answers and what it can and can't support.
+
+## Part I: Setup
+
+We're about to load the flights data from its location on the web and check its structure. Before any exploratory data analysis (including plotting), we'll need to know the variable types, units, whether missing values are present, and whether any variable has only one value (zero variance).
+
+Each row in this data set is one flight. Delays are in minutes, and negative delays mean the flight left or arrived early. `NA` marks a missing value. The `dest` column contains only one airport, so it can't show differences between destinations. We care about these things because any EDA can only be as honest as the data behind it. Knowing the scales and the constant columns prevents misinterpretations.
+
+```{r}
+#| echo: true
+#| eval: true
+#| message: false
+#| warning: false
+
+library(kableExtra)
+library(tidyverse)
+library(skimr)
+
+flights <- read_csv(
+  "https://raw.githubusercontent.com/agmath/agmath.github.io/refs/heads/master/data/chicago_flights.csv"
+)
+
+flights |>
+  skim()
+```
+
+:::{.callout-note}
+## Question 1
+
+One of the columns is labeled as `POSIXct` -- what column is it, and what type of information does a `POSIXct` variable type contain?
+
+**RESPONSE:**
+
+:::
+
+## Part II: Interpreting visuals
+
+For each plot below, write a short interpretation, including what the plot shows and what its implications are.
+
+### Plot 1: Departure delays
+
+```{r}
+#| echo: true
+#| eval: true
+#| message: false
+
+flights |>
+  filter(!is.na(dep_delay)) |>
+  ggplot(aes(x = dep_delay)) +
+  geom_histogram(binwidth = 5, fill = "steelblue", color = "white") +
+  labs(
+    x = "Departure delay (minutes)",
+    y = "Number of flights",
+    title = "Distribution of departure delays"
+  ) +
+  theme_minimal()
+```
+
+:::{.callout-note}
+## Question 2
+
+**My Interpretation:**
+
+:::
+
+### Plot 2: Arrival delays by origin airport
+
+```{r}
+#| echo: true
+#| eval: true
+#| message: false
+
+flights |>
+  filter(!is.na(arr_delay)) |>
+  ggplot(aes(x = origin, y = arr_delay)) +
+  geom_boxplot(fill = "grey85") +
+  coord_cartesian(ylim = c(-60, 180)) +
+  labs(
+    x = "Origin airport",
+    y = "Arrival delay (minutes)",
+    title = "Arrival delays by origin airport"
+  ) +
+  theme_minimal()
+```
+
+:::{.callout-note}
+## Question 3
+
+**My Interpretation:**
+
+:::
+
+### Plot 3: Departure and arrival delays
+
+```{r}
+#| echo: true
+#| eval: true
+#| message: false
+
+flights |>
+  filter(!is.na(dep_delay), !is.na(arr_delay)) |>
+  ggplot(aes(x = dep_delay, y = arr_delay)) +
+  geom_point(alpha = 0.3) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  coord_cartesian(xlim = c(-30, 180), ylim = c(-60, 180)) +
+  labs(
+    x = "Departure delay (minutes)",
+    y = "Arrival delay (minutes)",
+    title = "Arrival delay against departure delay",
+    subtitle = "Dashed line: arrival delay equals departure delay"
+  ) +
+  theme_minimal()
+```
+
+:::{.callout-note}
+## Question 4
+
+**My Interpretation:**
+
+:::
+
+## Part III: Fixing bad visuals
+
+The three plots below were drafted for a report but have problems. For each one:
+
+1. Identify the specific problem(s) and explain why they could mislead a reader.
+2. Write code that fixes the plot.
+3. Write a two- to four-sentence interpretation of your fixed version.
+
+### Draft A: Average arrival delay by carrier
+
+```{r}
+#| echo: true
+#| eval: true
+#| message: false
+
+flights |>
+  filter(!is.na(arr_delay)) |>
+  ggplot() +
+  geom_point(aes(x = carrier, y = arr_delay)) +
+  labs(
+    x = NULL,
+    y = "Average arrival delay (minutes)",
+    title = "Carriers differ in arrival delay"
+  ) +
+  theme_minimal()
+```
+
+:::{.callout-note}
+## Question 5
+
+**Problems I see:**
+
+**My fixed plot:**
+
+**My interpretation:**
+
+:::
+
+
+### Draft B: Airline and origin airport
+
+```{r}
+#| echo: true
+#| eval: true
+#| message: false
+
+flights |>
+  ggplot() +
+  geom_point(aes(x = origin, y = carrier)) +
+  labs(x = "Origin airport", title = "Airline") +
+  theme_minimal()
+```
+
+:::{.callout-note}
+## Question 6
+
+**Problems I see:**
+
+**My fixed plot:**
+
+**My interpretation:**
+
+:::
+
+### Draft C: Departure delays by month
+
+```{r}
+#| echo: true
+#| eval: true
+#| message: false
+
+flights |>
+  filter(dep_delay > 0) |>
+  ggplot() +
+  geom_boxplot(aes(x = month, y = dep_delay)) +
+  labs(title = "Departure delay by month") +
+  theme_minimal()
+```
+
+:::{.callout-note}
+## Question 7
+
+**Problems I see:**
+
+**My fixed plot:**
+
+**My interpretation:**
+
+:::
+
+## Part IV: Fixing bad interpretations
+
+Each statement below comes from a draft report. Some are wrong, some overreach, and some are partly right. For each one:
+
+1. Say whether the statement is correct, overreaches, or is wrong, and explain why.
+2. Rewrite it so that it matches what the data and plot can support.
+
+:::{.callout-note}
+## Question 8
+
+```{r}
+flights |>
+  filter(arr_delay > 0) |>
+  ggplot() +
+  geom_bar(aes(x = origin), fill = "steelblue", color = "white") + 
+  labs(x = "Origin airport", y = "Delayed Arrival Count")
+```
+
+**Statement 1.** "Flights from LGA are late more often, so LGA causes delays."
+
+**My critique and rewrite:**
+
+:::
+
+:::{.callout-note}
+## Question 9
+
+```{r}
+flights |>
+  group_by(carrier) |>
+  summarize(avg_arrival_delay = mean(arr_delay, na.rm = TRUE)) |>
+  kable()
+```
+
+**Statement 2.** "The mean arrival delay is the best summary of these flights, so a typical United flight arrives almost 4 and a half minutes late."
+
+**My critique and rewrite:**
+
+:::
+
+
+:::{.callout-note}
+## Question 10
+
+```{r}
+flights |>
+  count(dest) |>
+  kable()
+```
+
+**Statement 3.** "Every flight in the sample goes to ORD, so flights to Chicago are delayed more than flights to other cities."
+
+**My critique and rewrite:**
+
+:::
+
+<center>As always, reach out on Slack with questions.<br/>
+-- Dr. G</center>

@@ -1,0 +1,315 @@
+---
+title: "Homework 5: Handling Missing Data"
+author: Me, Scientist
+format: html
+date: today
+date-format: long
+theme: flatly
+toc: true
+---
+
+In this homework you'll compare strategies for handling missing values in a regression model. You'll see how each strategy changes the estimates, the standard errors, and the intervals, and you'll decide which strategies can support the conclusions we want to draw.
+
+**A note on this data.** The model in this assignment is fixed in advance and is specified below. It adds two predictors to the model from Homeworks 2 through 4 because they have missing values, which is the point of this assignment. Do not add or remove predictors, drop observations beyond what the strategies below require, or choose a strategy because it produces a significant result. Report every strategy you run.
+
+:::{.callout-note}
+## Repeated Testing Disclaimer
+
+As one more reminder, we're using the `wellness` data across this homework series for convenience. In reality, we'd propose a single model structure for any single study and corresponding data set. Otherwise, we're [*p-hacking* and engaging in unethical analyses](https://www.npr.org/sections/thesalt/2018/09/26/651849441/cornell-food-researchers-downfall-raises-larger-questions-for-science).
+
+:::
+
+**A note on language.** The wellness data are observational. Avoid causal language such as "causes," "leads to," or "improves."
+
+## Part I: Setup and Where the Missing Values Are
+
+```{r}
+#| echo: true
+#| eval: true
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(tidymodels)
+library(kableExtra)
+
+tidymodels_prefer()
+theme_set(theme_bw(base_size = 14))
+
+wellness <- read_csv(
+  "https://raw.githubusercontent.com/agmath/agmath.github.io/refs/heads/master/data/wellness.csv"
+)
+
+model_formula <- mental_wellness_index_0_100 ~ sleep_hours + stress_level_0_10 +
+  exercise_minutes_per_week + age + social_hours_per_week + work_mode
+
+outcome <- "mental_wellness_index_0_100"
+```
+
+```{r}
+#| echo: true
+#| eval: true
+
+wellness |>
+  summarize(across(everything(), ~ sum(is.na(.x)))) |>
+  pivot_longer(everything(), names_to = "variable", values_to = "n_missing") |>
+  arrange(desc(n_missing)) |>
+  kable() |>
+  kable_styling(font_size = 14)
+```
+
+:::{.callout-note}
+## Question 1
+
+Which variables have missing values? For the two predictors in our model that have missing values, what percentage of rows are missing?
+
+**RESPONSE:**
+
+:::
+
+```{r}
+#| echo: true
+#| eval: true
+
+wellness |>
+  group_by(occupation) |>
+  summarize(pct_social_missing = mean(is.na(social_hours_per_week)), n = n()) |>
+  kable(digits = 2) |>
+  kable_styling(font_size = 14)
+```
+
+:::{.callout-note}
+## Question 2
+
+The three types of missingness are:
+
+- **MCAR** (missing completely at random): missingness is unrelated to any variable, observed or not.
+- **MAR** (missing at random): missingness depends on observed variables, but not on the missing value itself.
+- **MNAR** (missing not at random): missingness depends on the value that is missing.
+
+Using the table above, is there evidence that missingness in `social_hours_per_week` depends on occupation? Which type of missingness, if any, is plausible for this variable? Can we tell from the data alone whether the missingness depends on the value itself? Explain.
+
+**RESPONSE:**
+
+:::
+
+## Part II: Omit Variables with Missingness
+
+Perhaps the simplest strategy for dealing with missingness is to not deal with it at all. If we have collected data and some variables are missing recorded values, we could simply refuse to use them as part of our analysis.
+
+:::{.callout-note}
+## Question 3
+
+While omitting variables having missing values is a simple strategy to utilize, it's not an optimal one. Using the *wellness* context from this homework series, describe what we lose by excluding variables such as `social_hours_per_week` or `work_mode`.
+
+**RESPONSE:** 
+
+:::
+
+## Part III: Complete Cases
+
+The next simplest strategy is to drop every row with a missing value in any variable in the model.
+
+```{r}
+#| echo: true
+#| eval: true
+
+wellness_complete <- wellness |>
+  drop_na(all_of(c(outcome, "sleep_hours", "stress_level_0_10",
+                   "exercise_minutes_per_week", "age",
+                   "social_hours_per_week", "work_mode")))
+
+nrow(wellness)
+nrow(wellness_complete)
+```
+
+:::{.callout-note}
+## Question 4
+
+What proportion of rows does the complete-case strategy use? Under which type of missingness from Question 2 would the complete-case coefficient estimates be unbiased? What does the complete-case strategy cost us, even when it's unbiased?
+
+**RESPONSE:**
+
+:::
+
+## Part IV: Simple Imputation Strategies
+
+Each strategy below fills in the missing values before fitting the model. We'll use the mean and median for our numerical explanatory variable, and  the mode for the categorical `work_mode`. The `recipe()` steps handle the imputation, so the same code works on each training set.
+
+```{r}
+#| echo: true
+#| eval: true
+
+rec_mean <- recipe(model_formula, data = wellness) |>
+  step_impute_mean(social_hours_per_week) |>
+  step_impute_mode(work_mode) |>
+  step_dummy(all_nominal_predictors())
+
+rec_median <- recipe(model_formula, data = wellness) |>
+  step_impute_median(social_hours_per_week) |>
+  step_impute_mode(work_mode) |>
+  step_dummy(all_nominal_predictors())
+```
+
+:::{.callout-note}
+## Question 5
+
+Why is the mode an appropriate choice for `work_mode` but not for `social_hours_per_week`? Why might the mean and median give different imputed values, and which would you expect to be more affected by skew or outliers?
+
+**RESPONSE:**
+
+:::
+
+## Part V: A Missing-Indicator Strategy
+
+A missing-indicator strategy adds a variable that records whether the value was missing, then fills the original with a constant. The indicator lets the model estimate a separate shift for rows with missing values.
+
+```{r}
+#| echo: true
+#| eval: true
+
+rec_indicator <- recipe(model_formula, data = wellness) |>
+  step_indicate_na(social_hours_per_week) |>
+  step_impute_median(social_hours_per_week) |>
+  step_impute_mode(work_mode) |>
+  step_dummy(all_nominal_predictors())
+```
+
+:::{.callout-note}
+## Question 6
+
+The indicator is a new predictor, so this strategy changes the model. Why would a missing-indicator be defensible only if it was planned before data collection? What does its coefficient estimate, and what would a significant coefficient for the indicator suggest?
+
+**RESPONSE:**
+
+:::
+
+## Part VI: A Nearest-Neighbors Strategy
+
+K-nearest-neighbors (KNN) imputation fills in a missing value using the observations that are most similar to the one with the missing value. The core idea is that observations are assumed to be most like those closest to themselves. The "closeness" is measured using the other predictors, which is why the variables must be on a comparable scale.
+
+The recipe below normalizes the numeric predictors, then imputes each missing value from its five nearest neighbors. Notice that the outcome is not listed as a predictor, so it doesn't influence the imputed values.
+
+```{r}
+#| echo: true
+#| eval: true
+
+rec_knn <- recipe(model_formula, data = wellness) |>
+  step_normalize(all_numeric_predictors()) |>
+  step_impute_knn(social_hours_per_week, work_mode,
+                  neighbors = 5,
+                  impute_with = imp_vars(sleep_hours, stress_level_0_10,
+                                         exercise_minutes_per_week, age)) |>
+  step_dummy(all_nominal_predictors())
+```
+
+:::{.callout-note}
+## Question 7
+
+Explain in your own words what KNN imputation does for one row with a missing `social_hours_per_week`. Why is *normalization* important and why must `step_normalize()` come before the KNN step? Why would including the outcome among the neighbor-defining variables be a mistake?
+
+**RESPONSE:**
+
+:::
+
+## Part VII: Comparing the Strategies
+
+Fit the model under each strategy and compare the coefficient for `social_hours_per_week`.
+
+```{r}
+#| echo: true
+#| eval: true
+
+fit_strategy <- function(rec, data){
+  workflow() |>
+    add_model(linear_reg() |> set_engine("lm")) |>
+    add_recipe(rec) |>
+    fit(data)
+}
+
+strategies <- list(
+  "Complete cases" = list(rec = NULL, data = wellness_complete),
+  "Mean imputation" = list(rec = rec_mean, data = wellness),
+  "Median imputation" = list(rec = rec_median, data = wellness),
+  "Missing indicator" = list(rec = rec_indicator, data = wellness),
+  "KNN imputation" = list(rec = rec_knn, data = wellness)
+)
+
+strategies_tidy <- imap_dfr(strategies, function(s, name){
+  if(is.null(s$rec)){
+    fit_obj <- lm(model_formula, data = s$data)
+    out <- tidy(fit_obj, conf.int = TRUE)
+    out <- mutate(out, nobs = nobs(fit_obj))
+  } else {
+    fit_obj <- fit_strategy(s$rec, s$data)
+    out <- fit_obj |> extract_fit_engine() |> tidy(conf.int = TRUE)
+    out <- mutate(out, nobs = nobs(extract_fit_engine(fit_obj)))
+  }
+  mutate(out, strategy = name)
+})
+
+strategies_tidy |>
+  filter(term == "social_hours_per_week") |>
+  select(strategy, nobs, estimate, std.error, conf.low, conf.high, p.value) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 14)
+```
+
+:::{.callout-note}
+## Question 8
+
+Compare the estimates across the strategies. Do they agree? Which strategy has the largest standard error, and which has the smallest? Look at the `nobs` column: which strategies treat the imputed values as if they were observed data? Part of any difference between complete cases and the imputation strategies comes from sample size alone. Which differences would remain if the sample sizes matched?
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 9
+
+Suppose you compared these strategies and reported the one with the smallest p-value. What would be wrong with that choice? How does this connect to the Repeated Testing Disclaimer at the top of the assignment?
+
+**RESPONSE:**
+
+:::
+
+## Part VIII: What the Imputed Values Are Worth
+
+Imputed values are not new information. The model treats imputed rows as observed, so its standard errors are computed as if we had more information than we do.
+
+:::{.callout-note}
+## Question 10
+
+Using the `nobs` values from Part VII, explain why the standard error of the coefficient would be smaller when imputed rows are counted as observed (provide an intuitive answer leveraging your knowledge of how standard error is impacted by sample size from introductory statistics). What does this tell you about the reliability of the confidence interval, even when the point estimate looks reasonable?
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 11
+
+Could any of the strategies above, including KNN, recover information that is not in the observed data? Explain why or why not, using the idea of the neighbors' values. Be specific about what KNN can and can't know about the missing value.
+
+**RESPONSE:**
+
+:::
+
+## Part IX: Judgment
+
+:::{.callout-note}
+## Question 12
+
+Write a short paragraph (four to six sentences) that you could send to a wellness program director. Your paragraph should:
+
+1. Say how you handled the missing values in `social_hours_per_week` and `work_mode`, and why.
+2. Report the estimate and interval for `social_hours_per_week` under one strategy, and say how it compares with the others.
+3. Explain, in plain language, why a single imputed value should not be treated as an observed value.
+4. Say what would have to be true for imputation to support the conclusions we want to draw, and what you'd recommend instead.
+
+**RESPONSE:**
+
+:::
+
+<center>As always, reach out on Slack with questions.<br/>
+-- Dr. G</center>

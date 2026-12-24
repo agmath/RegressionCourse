@@ -1,0 +1,284 @@
+---
+title: "Homework 6: Curved Associations and a Follow-Up Study"
+author: Me, Scientist
+format: html
+date: today
+date-format: long
+theme: flatly
+toc: true
+---
+
+In this homework you'll work with the follow-up study that the research team was approved to run. The follow-up was approved with an updated model specification, and this assignment asks you to fit that specification, interpret it, and check a claim a colleague made about it.
+
+**A note on this data.** This is a new sample, collected under the approved specification. You haven't seen these data before. Fit the model exactly as specified below. Do not add or remove predictors, change the form of the sleep relationship, or drop observations based on what you see.
+
+**A note on language.** The data are observational. Avoid causal language such as "causes," "leads to," or "improves."
+
+## Part I: The Approved Follow-Up
+
+The original study found a curved association between sleep and mental wellness that the planned linear model missed (see Homework 4). The research team proposed a follow-up study with an updated specification that does three things:
+
+1. Includes a squared sleep term, so the model can describe a curve.
+2. Includes the social-media predictor, with a flag for missing values.
+3. Uses a fresh sample, so the new model is tested on data that was not used to find the curve.
+
+The team's justification for the missing-value flag is this: heavy social-media users may be embarrassed to report their true usage, so they skip the question or underreport. The team was given approval to collect data from new participants, but the study was necessarily smaller because of reduced time and depleted funding.
+
+:::{.callout-note}
+## Question 1
+
+The team's justification for inclusion ofthe missing data flag mixes two different problems. Identify them. Which of these problems does a missing-value flag address, and which does it not? Explain why this matters for interpreting the flag's coefficient.
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 2
+
+Under the three types of missingness (MCAR, MAR, MNAR), which type does the team's justification describe? Would the complete-case strategy from Homework 5 be unbiased under that type? Explain briefly.
+
+**RESPONSE:**
+
+:::
+
+## Part II: Setup
+
+```{r}
+#| echo: false
+#| eval: true
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(tidymodels)
+library(kableExtra)
+
+tidymodels_prefer()
+theme_set(theme_bw(base_size = 14))
+
+followup <- read_csv("https://raw.githubusercontent.com/agmath/agmath.github.io/refs/heads/master/data/wellness_followup.csv") |>
+  mutate(sleep_sq = sleep_hours^2)
+
+glimpse(followup)
+
+followup |>
+  summarize(
+    n_rows = n(),
+    n_missing_social = sum(is.na(social_hours_per_week))
+  ) |>
+  kable() |>
+  kable_styling(font_size = 14)
+```
+
+The full specification includes the squared sleep term, the social-media predictor with a missing flag, and the other predictors from earlier homeworks.
+
+```{r}
+#| echo: false
+#| eval: true
+
+full_formula <- mental_wellness_index_0_100 ~ sleep_hours + sleep_sq +
+  stress_level_0_10 + exercise_minutes_per_week + age + social_hours_per_week
+
+# Colleague's model: drop the linear sleep term, keep the squared term
+colleague_formula <- mental_wellness_index_0_100 ~ sleep_sq +
+  stress_level_0_10 + exercise_minutes_per_week + age + social_hours_per_week
+
+# Model with no sleep terms at all
+no_sleep_formula <- mental_wellness_index_0_100 ~
+  stress_level_0_10 + exercise_minutes_per_week + age + social_hours_per_week
+
+make_rec <- function(formula, data){
+  recipe(formula, data = data) |>
+    step_indicate_na(social_hours_per_week) |>
+    step_impute_median(social_hours_per_week)
+}
+
+fit_spec <- function(formula, data){
+  workflow() |>
+    add_model(linear_reg() |> set_engine("lm")) |>
+    add_recipe(make_rec(formula, data)) |>
+    fit(data)
+}
+
+fit_full <- fit_spec(full_formula, followup)
+fit_colleague <- fit_spec(colleague_formula, followup)
+fit_no_sleep <- fit_spec(no_sleep_formula, followup)
+```
+
+## Part III: Reading the Full Model
+
+```{r}
+#| echo: false
+#| eval: true
+
+fit_full |>
+  tidy(conf.int = TRUE) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 14)
+```
+
+:::{.callout-note}
+## Question 3
+
+Interpret the coefficient on `sleep_sq`. What does its sign tell you about the shape of the relationship between sleep and the wellness index? Does this match your expectation about the relationship?
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 4
+
+Look at the `sleep_hours` row (the linear term). Is its p-value below 0.05? Based only on that p-value, would you conclude that sleep has no linear effect? Explain.
+
+**RESPONSE:**
+
+:::
+
+## Part IV: A Colleague's Proposal
+
+A colleague reviewing the output writes:
+
+> "The linear sleep term isn't significant, so we should drop it and keep only the squared term. The curve is what matters, and the linear term is just noise. Let's refit with `sleep_sq` alone."
+
+:::{.callout-note}
+## Question 5
+
+Identify the mistake or mistakes in the colleague's reasoning. Address at least two of these: (a) what the squared term means when the linear term is removed, (b) what a non-significant p-value does and doesn't tell us when the two sleep terms are highly correlated, and (c) what a sound alternative would be. Refer to the correlation between `sleep_hours` and `sleep_sq` in your answer.
+
+**RESPONSE:**
+
+:::
+
+```{r}
+#| echo: false
+#| eval: true
+
+followup |>
+  summarize(correlation = cor(sleep_hours, sleep_sq, use = "complete.obs")) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 14)
+```
+
+## Part V: A Nested Model Test for the Sleep Terms
+
+A joint test asks whether the two sleep terms together improve the model. We compare the full model to the model with no sleep terms. Such a test is generally referred to as a *nested model test*.
+
+```{r}
+#| echo: false
+#| eval: true
+
+anova(
+  extract_fit_engine(fit_no_sleep),
+  extract_fit_engine(fit_full)
+) |>
+  tidy() |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 14)
+```
+
+:::{.callout-note}
+## Question 6
+
+Report the F-statistic and p-value from the joint test. What does this test answer that the individual p-values in Part III do not? Why is it the right test to decide whether sleep belongs in the model at all?
+
+**RESPONSE:**
+
+:::
+
+## Part VI: The Shape of the Curve
+
+A quadratic curve has a peak (or trough) at a turning point (its vertex). For a model with terms $b_1 \cdot \text{sleep} + b_2 \cdot \text{sleep}^2$, the turning point is at $-b_1 / (2 b_2)$.
+
+```{r}
+#| echo: false
+#| eval: true
+
+coefs <- fit_full |>
+  extract_fit_engine() |>
+  coef()
+
+turning_point <- -coefs["sleep_hours"] / (2 * coefs["sleep_sq"])
+turning_point
+
+grid <- tibble(
+  sleep_hours = seq(4.5, 10, by = 0.25),
+  stress_level_0_10 = median(followup$stress_level_0_10, na.rm = TRUE),
+  exercise_minutes_per_week = median(followup$exercise_minutes_per_week, na.rm = TRUE),
+  age = median(followup$age, na.rm = TRUE),
+  social_hours_per_week = median(followup$social_hours_per_week, na.rm = TRUE)
+) |>
+  mutate(sleep_sq = sleep_hours^2)
+
+fit_full |>
+  augment(grid) |>
+  bind_cols(
+    fit_full |>
+      predict(grid, type="conf_int")) |>
+  ggplot(aes(x = sleep_hours, y = .pred)) +
+  geom_ribbon(aes(ymin = .pred_lower, ymax = .pred_upper), alpha = 0.2) +
+  geom_line(color = "blue", linewidth = 1) +
+  labs(x = "Sleep (hours)", y = "Predicted mental wellness index",
+       title = "Predicted curve with 95% confidence band")
+```
+
+:::{.callout-note}
+## Question 7
+
+Using the turning point you computed, describe the shape of the predicted curve in one or two sentences. At what level of sleep does the predicted index peak, and how wide is the confidence band there compared with at the ends of the sleep range?
+
+**RESPONSE:**
+
+:::
+
+## Part VII: The Missing-Value Flag
+
+```{r}
+#| echo: false
+#| eval: true
+
+fit_full |>
+  extract_fit_engine() |>
+  tidy(conf.int = TRUE) |>
+  filter(str_detect(term, "social")) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 14)
+```
+
+:::{.callout-note}
+## Question 8
+
+Interpret the coefficient on the missing-value flag in one sentence. If the flag is significant, does that tell us that people who skip the question are different, or that the social-media measurement is wrong for them? Which of the two problems from Question 1 could the flag capture, and which could it not?
+
+**RESPONSE:**
+
+:::
+
+## Part VIII: Judgment and Write-Up
+
+:::{.callout-note}
+## Question 9
+
+Write a short paragraph (four to six sentences) for the research team describing what the follow-up study shows about the sleep relationship. Your paragraph should:
+
+1. Describe the curved association in plain language, including where the predicted index peaks.
+2. Explain what the joint test showed, and why you kept both sleep terms.
+3. Say what the follow-up study can and cannot settle about the social-media measurement.
+4. Avoid causal language.
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 10
+
+Compare this assignment to Homework 4. In Homework 4, you found a curve in the original data and recommended a follow-up study. What does this follow-up contribute that the original data couldn't? Why was the follow-up study's specification written down before its data were collected?
+
+**RESPONSE:**
+
+:::
+
+<center>As always, reach out on Slack with questions.<br/>
+-- Dr. G</center>

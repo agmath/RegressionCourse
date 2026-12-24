@@ -1,0 +1,215 @@
+---
+title: "Homework 4: When the Planned Model Is Wrong"
+author: Me, Scientist
+format: html
+date: today
+date-format: long
+theme: flatly
+toc: true
+---
+
+In this homework you'll look at what the residuals from our planned model reveal, decide what that evidence does and doesn't allow us to conclude, and propose a path forward. The model is the same one from Homeworks 2 and 3. You won't change it in this assignment.
+
+**A note on this data.** The model is fixed in advance, so fit exactly this model. Do not add or remove predictors, add a curved term, drop observations, or refit the model after looking at its residuals. This assignment asks what the residuals mean. It doesn't ask you to fix the model.
+
+:::{.callout-note}
+## Repeated Testing Disclaimer
+
+As one more reminder, we're using the `wellness` data across this homework series for convenience. In reality, we'd propose a single model structure for any single study and corresponding data set. Otherwise, we're [*p-hacking* and engaging in unethical analyses](https://www.npr.org/sections/thesalt/2018/09/26/651849441/cornell-food-researchers-downfall-raises-larger-questions-for-science).
+
+:::
+
+**A note on language.** The wellness data are observational. Avoid causal language such as "causes," "leads to," or "improves."
+
+## Part I: Setup
+
+```{r}
+#| echo: false
+#| eval: true
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(tidymodels)
+library(patchwork)
+library(kableExtra)
+
+tidymodels_prefer()
+theme_set(theme_bw(base_size = 14))
+
+wellness <- read_csv(
+  "https://raw.githubusercontent.com/agmath/agmath.github.io/refs/heads/master/data/wellness.csv"
+)
+
+model_formula <- mental_wellness_index_0_100 ~ sleep_hours + stress_level_0_10 +
+  exercise_minutes_per_week + age
+
+predictors <- c("sleep_hours", "stress_level_0_10", "exercise_minutes_per_week", "age")
+outcome <- "mental_wellness_index_0_100"
+
+wellness_complete <- wellness |>
+  drop_na(all_of(c(outcome, predictors)))
+
+model_fit <- workflow() |>
+  add_model(linear_reg() |> set_engine("lm")) |>
+  add_recipe(recipe(model_formula, data = wellness_complete)) |>
+  fit(wellness_complete)
+```
+
+## Part II: Reconstructing the Residual Evidence
+
+Homework 2 asked you to check the assumptions of this model. Here we rebuild the two residual plots that matter most and look at them with a different question in mind: not "is the assumption satisfied?" but "what does this pattern tell us about the model we planned?"
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-width: 8
+#| fig-height: 4
+
+aug <- model_fit |>
+  extract_fit_engine() |>
+  augment()
+
+aug |>
+  ggplot(aes(x = .fitted, y = .resid)) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = 0, color = "red", linetype = "dashed", lwd = 1.2) +
+  geom_smooth(method = "loess", formula = y ~ x, se = TRUE, color = "blue") +
+  labs(title = "Residuals vs. Fitted Values", x = "Fitted value", y = "Residual")
+```
+
+```{r}
+#| echo: false
+#| eval: true
+#| fig-width: 10
+#| fig-height: 4
+
+aug |>
+  select(all_of(predictors), .resid) |>
+  pivot_longer(all_of(predictors), names_to = "predictor", values_to = "value") |>
+  ggplot(aes(x = value, y = .resid)) +
+  geom_point(alpha = 0.4) +
+  geom_hline(yintercept = 0, color = "red", linetype = "dashed") +
+  geom_smooth(method = "loess", formula = y ~ x, se = FALSE, color = "blue") +
+  facet_wrap(~predictor, scales = "free_x") +
+  labs(y = "Residual")
+```
+
+:::{.callout-note}
+## Question 1
+
+Describe the pattern in the residuals against `sleep_hours`. Where does the loess curve sit relative to the zero line, and in which ranges of sleep? Is the pattern large enough to matter, or could it be noise? Explain what evidence would help you decide.
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 2
+
+What does the pattern tell you about the planned model? Is it a problem with the errors (their spread or shape), or a problem with the mean structure (the form of the relationship)? Which assumption from Homework 2 does this connect to?
+
+**RESPONSE:**
+
+:::
+
+## Part III: Why Not Just Add a Curved Term?
+
+A tempting next step is to add a squared sleep term, refit, and report the new p-values and intervals. Think carefully about why that step doesn't give you what it seems to.
+
+:::{.callout-note}
+## Question 3
+
+The curved pattern in Question 1 was found by looking at the residuals of the data we'd use to test the new term. Explain why testing the squared term on the same data would make its p-value and confidence interval unreliable, even if the curve is real. Use the phrases "after looking" and "selection" in your answer.
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 4
+
+Suppose a colleague says: "The curve is obvious, so we might as well add the squared term and report it." In two or three sentences, explain what's right and what's wrong with that argument.
+
+**RESPONSE:**
+
+:::
+
+## Part IV: What This Means for Our Earlier Results
+
+The residual evidence affects results you've already reported. Revisit Homework 3.
+
+:::{.callout-note}
+## Question 5
+
+Homework 3, Question 4, asked you to critique a sentence about the sleep slope. Which parts of the planned model's results from Homework 3 (slope interpretations, confidence intervals, prediction intervals, or the write-up) are affected by the curved pattern? For each one you name, say whether it should be caveated, withdrawn, or left alone, and why.
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 6
+
+Rewrite one sentence from your Homework 3 write-up (Question 13) so that it accurately describes what the model does and doesn't support, given the residual evidence.
+
+**RESPONSE:**
+
+:::
+
+## Part V: Reporting and the Path Forward
+
+Reporting a result that contradicts your plan is a skill in its own right. The goal is to be clear about what you observed, what you planned, and what you don't yet know.
+
+:::{.callout-note}
+## Question 7
+
+Write a short paragraph (four to six sentences) that you could send to a wellness program director. Your paragraph should:
+
+1. Say what the planned model estimated, and note that its assumptions are questionable for one predictor.
+2. Describe the curved pattern in plain language, without claiming it is established.
+3. Say what you would not conclude from the current data.
+4. Propose a follow-up study to check whether the curved association holds.
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 8
+
+Write a short pre-specified plan for the follow-up study. Include:
+
+- The hypothesis you would test, stated in terms of the curved sleep effect.
+- The functional form you would fit, and the predictors you would keep.
+- The data you would collect, and how that new plan might impact required sample size. A rough, intuitive argument is enough. If you attempt a formal power analysis, be ready to defend both its process and assumptions.
+- What result would count as support for the curved effect, and what result would count against it.
+
+**RESPONSE:**
+
+:::
+
+## Part VI: Reflection on the Research Process
+
+This assignment comes before any new data is collected, and most of the problems it exposes were preventable at the planning stage.
+
+:::{.callout-note}
+## Question 9
+
+Which decisions made before data collection would have made the curved association easier to handle? Consider the model form, the predictors, and the analysis plan.
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 10
+
+Explain in a paragraph why the phases of a research project before data collection (question, model, analysis plan) matter for the validity of what comes after. Use an example other than the wellness context from this assignment. Discuss the consequences of a flawed question, model, and/or analysis plan.
+
+**RESPONSE:**
+
+:::
+
+<center>As always, reach out on Slack with questions.<br/>
+-- Dr. G</center>

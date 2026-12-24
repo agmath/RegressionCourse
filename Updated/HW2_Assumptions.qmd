@@ -1,0 +1,302 @@
+---
+title: "Homework 2: Checking Modeling Assumptions"
+author: Me, Scientist
+format: html
+date: today
+date-format: long
+theme: flatly
+toc: true
+---
+
+In this homework you'll check the assumptions behind a regression model. The model is given to you, so you won't need to write one or interpret its coefficients. Your job is to decide whether the assumptions hold well enough to trust the model's tests and intervals, and to explain what goes wrong when they don't.
+
+**A note on this data.** This is the first assignment that uses the wellness data. The model below was chosen in advance, so fit exactly this model. Do not add predictors, drop observations, or change the model after looking at the plots. The wellness data will be used for hypothesis tests and modeling in later assignments, so any choice you make here, based on what you see, would affect those tests. The plots in this assignment are the only exploration you should do.
+
+**Missing values.** Some rows have missing values in the variables we use. We'll fit the model on complete cases only, meaning rows with no missing values in the outcome or the predictors. Question 0 asks you to report how many rows that drops.
+
+## Part I: Setup
+
+```{r}
+#| echo: true
+#| eval: true
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(tidymodels)
+library(patchwork)
+library(kableExtra)
+
+tidymodels_prefer()
+theme_set(theme_bw(base_size = 14))
+
+wellness <- read_csv(
+  "https://raw.githubusercontent.com/agmath/agmath.github.io/refs/heads/master/data/wellness.csv"
+)
+
+wellness |> 
+  glimpse()
+```
+
+```{r}
+#| echo: true
+#| eval: true
+
+wellness_complete <- wellness |>
+  drop_na(sleep_hours, stress_level_0_10, exercise_minutes_per_week, 
+          age, mental_wellness_index_0_100)
+
+model_spec <- linear_reg() |>
+  set_engine("lm")
+
+model_rec <- recipe(mental_wellness_index_0_100 ~ sleep_hours + stress_level_0_10 +
+  exercise_minutes_per_week + age, data = wellness_complete)
+
+model_wf <- workflow() |>
+  add_model(model_spec) |>
+  add_recipe(model_rec)
+
+model_fit <- model_wf |>
+  fit(wellness_complete)
+```
+
+These helper functions produce the standard diagnostic plots. They are the same ones used in the slides.
+
+```{r}
+#| echo: true
+#| eval: true
+
+resid_plot <- function(fit){
+  fit |>
+    extract_fit_engine() |>
+    augment() |>
+    ggplot(aes(x = .fitted, y = .resid)) +
+    geom_point(size = 2) +
+    geom_hline(yintercept = 0, color = "red", linetype = "dashed", lwd = 1.5) +
+    geom_smooth(method = "loess", formula = y ~ x, se = TRUE, color = "blue") +
+    labs(title = "Residuals vs. Fitted Values", x = "Fitted Value", y = "Residual")
+}
+
+qq_plot <- function(fit){
+  fit |>
+    extract_fit_engine() |>
+    augment() |>
+    ggplot(aes(sample = .std.resid)) +
+    stat_qq(size = 2) +
+    stat_qq_line(color = "red", lwd = 1.5) +
+    labs(title = "Normal Q-Q Plot of Residuals", x = "Theoretical Quantile", y = "Standardized Residual")
+}
+```
+
+:::{.callout-note}
+## Question 1
+
+How many rows were dropped by the complete-case step? Why might dropping them be a concern for the conclusions we can draw later? (You don't need to solve this problem here.)
+
+**RESPONSE:**
+
+:::
+
+## Part II: Linearity
+
+Linearity means the average outcome changes linearly with each predictor. Check it with two plots: the scatterplots of the outcome against each predictor, and the residuals against the fitted values.
+
+```{r}
+#| echo: true
+#| eval: true
+#| fig-width: 10
+#| fig-height: 4
+
+wellness_complete |>
+  pivot_longer(c(sleep_hours, stress_level_0_10,
+  exercise_minutes_per_week, age), names_to = "predictor", values_to = "value") |>
+  ggplot(aes(x = value, y = mental_wellness_index_0_100)) +
+  geom_point(alpha = 0.4) +
+  geom_smooth(method = "loess", formula = y ~ x, se = FALSE, color = "blue") +
+  facet_wrap(~predictor, scales = "free_x") +
+  labs(y = "Mental wellness index")
+```
+
+```{r}
+#| echo: true
+#| eval: true
+#| fig-width: 8
+#| fig-height: 4
+
+resid_plot(model_fit)
+```
+
+:::{.callout-note}
+## Question 2
+
+Does any scatterplot show a clear curve? Does the residual plot show a pattern? Which predictor, if any, would you worry about, and what would you do about it?
+
+**RESPONSE:**
+
+:::
+
+## Part III: Independence
+
+Independence means one person's error tells us nothing about another person's error. Whether this is plausible depends on how the data were collected, not on the plots alone. The IDs in the data look like `U0001`, `U0002`, and so on.
+
+```{r}
+#| echo: true
+#| eval: true
+
+tibble(user_id = sprintf("U%04d", 1:400)) |>
+  anti_join(wellness, by = "user_id") |>
+  nrow()
+```
+
+:::{.callout-note}
+## Question 3
+
+How many IDs are missing from the 1 to 400 sequence? Give at least one reason the gaps might exist that has nothing to do with the wellness scores.
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 4
+
+Could the order of the IDs mean anything, such as the order people were surveyed? Could people in the same household, workplace, or social group be related to each other? What would that do to the independence assumption?
+
+**RESPONSE:**
+
+:::
+
+## Part IV: Equal Variance
+
+Equal variance means the spread of the errors doesn't change with the fitted values. The residual plot from Part I is the main check. Look for a funnel or band that widens or narrows.
+
+:::{.callout-note}
+## Question 5
+
+Does the spread of the residuals look roughly constant across the fitted values? Describe what you see in one or two sentences.
+
+The outcome is an index with a floor at 0. Where would you expect a floor to affect the spread of residuals? Check whether the outcome takes its minimum value, and describe what you find.
+
+```{r}
+#| echo: true
+#| eval: true
+
+wellness_complete |>
+  summarize(
+    n_at_min = sum(mental_wellness_index_0_100 == min(mental_wellness_index_0_100)),
+    min_value = min(mental_wellness_index_0_100)
+  ) |>
+  kable()
+```
+
+**RESPONSE:**
+
+:::
+
+## Part V: Normality
+
+Normality is about the shape of the errors. Check the Q-Q plot and a histogram of the residuals. We also look at how well the 95% prediction intervals cover the data. If the intervals are well calibrated, about 2.5% of observations should fall below the lower limit and about 2.5% above the upper limit.
+
+```{r}
+#| echo: true
+#| eval: true
+#| fig-width: 10
+#| fig-height: 4
+
+p_hist <- model_fit |>
+  augment(wellness_complete) |>
+  ggplot(aes(x = .resid)) +
+  geom_histogram(bins = 25, color = "white") +
+  labs(title = "Histogram of Residuals", x = "Residual", y = "Count")
+
+p_hist | qq_plot(model_fit)
+```
+
+```{r}
+#| echo: true
+#| eval: true
+
+model_fit |>
+  predict(wellness_complete, type = "pred_int") |>
+  bind_cols(wellness_complete) |>
+  summarize(
+    missed_below = mean(mental_wellness_index_0_100 < .pred_lower),
+    missed_above = mean(mental_wellness_index_0_100 > .pred_upper)
+  ) |>
+  kable() |>
+  kable_styling(font_size = 16)
+```
+
+:::{.callout-note}
+## Question 6
+
+Describe the shape of the residual distribution. Are the Q-Q points close to the line, or do they bend at one or both ends? Are the misses split roughly evenly between the two sides?
+
+**RESPONSE:**
+
+:::
+
+## Part VI: Influence
+
+A single unusual observation can pull the fitted model toward itself. We check this with Cook's distance.
+
+```{r}
+#| echo: true
+#| eval: true
+
+wellness_complete |>
+  mutate(cooks_d = cooks.distance(extract_fit_engine(model_fit))) |>
+  arrange(desc(cooks_d)) |>
+  select(user_id, sleep_hours, stress_level_0_10, exercise_minutes_per_week, 
+         age, mental_wellness_index_0_100, cooks_d) |>
+  head(n = 3) |>
+  kable() |>
+  kable_styling(font_size = 14)
+```
+
+To see whether that observation matters, refit the model without the single most influential row and compare the estimates.
+
+```{r}
+#| echo: true
+#| eval: true
+
+most_influential <- which.max(cooks.distance(extract_fit_engine(model_fit)))
+
+model_fit_drop <- model_wf |>
+  fit(wellness_complete |> slice(-most_influential))
+
+bind_rows(
+  model_fit |> tidy() |> mutate(fit = "All complete cases"),
+  model_fit_drop |> tidy() |> mutate(fit = "Without most influential row")
+) |>
+  select(fit, term, estimate, std.error, p.value) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 14)
+```
+
+:::{.callout-note}
+## Question 7
+
+How large is the Cook's distance of the most influential row compared with the others? Does removing that row change any estimate by a meaningful amount, or change whether a term looks statistically significant? Should we delete the row? Explain.
+
+**RESPONSE:**
+
+:::
+
+## Part VII: Overall Judgment
+
+:::{.callout-note}
+## Question 8
+
+Looking across all five checks, which assumption is most concerning for this model? Write a short paragraph (four to six sentences) that answers these questions:
+
+1. Would you trust this model's p-values and confidence intervals for the four predictors? Why or why not?
+2. Which assumption, if violated, would most change your conclusions, and which would matter least?
+3. Name at least one thing you would want to know about how these observations were collected before trusting the model.
+
+**RESPONSE:**
+
+:::
+
+<center>As always, reach out on Slack with questions.<br/>
+-- Dr. G</center>

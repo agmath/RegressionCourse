@@ -1,0 +1,306 @@
+---
+title: "Homework 3: Interpreting Fitted Models"
+author: Me, Scientist
+format: html
+date: today
+date-format: long
+theme: flatly
+toc: true
+---
+
+In this homework you'll read a fitted regression model: its coefficients, its confidence intervals, and its prediction intervals. The model is the same one from Homework 2, so you can rely on what you learned from the assumption checks there. Keep those conclusions in mind as you interpret the model.
+
+**A note on this data.** The model is fixed in advance, so fit exactly this model. Do not add or remove predictors, drop observations, or search for a different model that gives a more interesting result. The intervals and tests here describe this model as specified.
+
+:::{.callout-note}
+## Repeated Testing Disclaimer
+
+As one more reminder, we're using the `wellness` data across this homework series for convenience. In reality, we'd propose a single model structure for any single study and corresponding data set. Otherwise, we're [*p-hacking* and engaging in unethical analyses](https://www.npr.org/sections/thesalt/2018/09/26/651849441/cornell-food-researchers-downfall-raises-larger-questions-for-science).
+
+:::
+
+**A note on language.** The wellness data are observational. No one was assigned to get more sleep, less stress, or more exercise. Coefficients describe *associations* in the data. Avoid words like "causes," "leads to," or "improves" unless you can justify them.
+
+## Part I: Setup
+
+```{r}
+#| echo: true
+#| eval: true
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(tidymodels)
+library(kableExtra)
+
+tidymodels_prefer()
+theme_set(theme_bw(base_size = 14))
+
+wellness <- read_csv(
+  "https://raw.githubusercontent.com/agmath/agmath.github.io/refs/heads/master/data/wellness.csv"
+)
+
+wellness_complete <- wellness |>
+  drop_na(mental_wellness_index_0_100, sleep_hours, stress_level_0_10, 
+          exercise_minutes_per_week, age)
+
+model_spec <- linear_reg() |>
+  set_engine("lm")
+
+model_rec <- recipe(mental_wellness_index_0_100 ~ sleep_hours + stress_level_0_10 + exercise_minutes_per_week + age, data = wellness_complete)
+
+model_wf <- workflow() |>
+  add_model(model_spec) |>
+  add_recipe(model_rec)
+
+model_fit <- model_wf |>
+  fit(wellness_complete)
+```
+
+## Part II: Reading the Coefficients
+
+```{r}
+#| echo: true
+#| eval: true
+
+model_fit |>
+  tidy(conf.int = TRUE) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 14)
+```
+
+:::{.callout-note}
+## Question 1
+
+Interpret the intercept in one sentence. Why is this interpretation of limited use?
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 2
+
+Interpret the slope for `stress_level_0_10` in one sentence.
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 3
+
+`exercise_minutes_per_week` is measured in minutes, so its slope describes a change of one minute. Rewrite the slope as the change in predicted wellness index for an extra hour of exercise per week. Show your calculation in a code chunk, then interpret the result in a sentence.
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 4
+
+A colleague wrote the following interpretation of the `sleep_hours` slope. Identify every problem with it, then rewrite it so it's accurate.
+
+> "Each additional hour of sleep causes the mental wellness index to increase by about 4.3 units, for every person in the study."
+
+**Problems I see:**
+
+**My rewrite:**
+
+:::
+
+## Part III: Confidence Intervals for Coefficients
+
+A 95% confidence interval for a coefficient is built with a procedure that captures the true coefficient in about 95% of repeated samples. It does not say there is a 95% probability that this particular interval contains the true value.
+
+:::{.callout-note}
+## Question 5
+
+Look at the interval for each slope in your table. Which intervals contain zero? For each of those terms, what does that mean in plain language?
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 6
+
+Explain in your own words what a 95% confidence interval is, using the phrase "repeated samples" and avoiding the phrase "probability that the true value is in this interval." How does this relate back to your response to Question 4?
+
+**RESPONSE:**
+
+:::
+
+## Part IV: Confidence vs. Prediction Intervals
+
+We'll predict for a hypothetical person with the profile below. The values are fixed in advance and fall within the range of the data.
+
+```{r}
+#| echo: true
+#| eval: true
+
+profile_typical <- tibble(
+  sleep_hours = 7,
+  stress_level_0_10 = 5,
+  exercise_minutes_per_week = 150,
+  age = 35
+)
+
+profile_typical |> 
+  bind_cols(
+    model_fit |>
+      predict(profile_typical, type = "conf_int")
+    ) |>
+  kable()
+
+profile_typical |>
+  bind_cols(
+    model_fit |>
+      predict(profile_typical, type = "pred_int")
+    ) |>
+  kable()
+```
+
+:::{.callout-note}
+## Question 7
+
+Write one sentence explaining what the **confidence interval** estimates for this profile. Write one sentence explaining what the **prediction interval** is for. Which one is wider, and why?
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 8
+
+Suppose a wellness program wants to predict the score for one specific new employee with this profile. Which interval should they use, and why? Suppose instead they want to estimate the average score for everyone with this profile. Which interval should they use?
+
+**RESPONSE:**
+
+:::
+
+:::{.callout-note}
+## Question 9
+
+A classmate reported the following sentence. Using the lower and upper bounds from the **confidence** interval you computed in Part IV, fill in the blanks. Then identify what is wrong with the sentence.
+
+> "The model predicts that 95% of people with this profile will have a mental wellness index between ___ and ___."
+
+**What's wrong:**
+
+**Corrected sentence, using the prediction interval from Part IV:**
+
+:::
+
+## Part V: How Well Does the Model Fit?
+
+```{r}
+#| echo: true
+#| eval: true
+
+model_fit |>
+  extract_fit_engine() |>
+  glance() |>
+  select(r.squared, adj.r.squared, sigma, statistic, p.value) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 14)
+```
+
+:::{.callout-note}
+## Question 10
+
+Interpret `sigma` in one sentence, with its units. Interpret `r.squared` in one sentence.
+
+Does a high or low R-squared tell us whether the model's assumptions are satisfied, or whether its coefficients are *causal*? Explain briefly.
+
+**RESPONSE:**
+
+:::
+
+## Part VI: Extrapolation
+
+Models make predictions outside the range of the data too, but those predictions deserve less trust. Here is a profile with a value outside the range of the data.
+
+```{r}
+#| echo: true
+#| eval: true
+
+wellness_complete |>
+  summarize(max_sleep = max(sleep_hours), min_sleep = min(sleep_hours)) |>
+  kable()
+
+profile_unusual <- tibble(
+  sleep_hours = 11,
+  stress_level_0_10 = 5,
+  exercise_minutes_per_week = 150,
+  age = 35
+)
+
+profile_unusual |>
+  bind_cols(
+    model_fit |>
+      predict(profile_unusual, type = "pred_int")
+    ) |>
+  kable()
+```
+
+:::{.callout-note}
+## Question 11
+
+How far outside the observed range is 11 hours of sleep? Compare the prediction interval here with the one in Part IV. What should you be cautious about when reporting this prediction?
+
+**RESPONSE:**
+
+:::
+
+## Part VII: Statistical vs. Practical Significance
+
+A coefficient can be statistically significant and still describe a tiny change. To judge the size of an effect, compare the change across a typical range of each predictor, not just a one-unit change.
+
+```{r}
+#| echo: true
+#| eval: true
+
+iqr_values <- wellness_complete |>
+  summarize(across(c(sleep_hours, stress_level_0_10, 
+                     exercise_minutes_per_week, age), 
+                   IQR)) |>
+  pivot_longer(everything(), names_to = "term", values_to = "IQR")
+
+model_fit |>
+  tidy() |>
+  filter(term != "(Intercept)") |>
+  left_join(iqr_values, by = "term") |>
+  mutate(change_over_IQR = estimate * IQR) |>
+  select(term, estimate, p.value, IQR, change_over_IQR) |>
+  kable(digits = 3) |>
+  kable_styling(font_size = 14)
+```
+
+:::{.callout-note}
+## Question 12
+
+Which predictor has the smallest p-value? Which predictor has the largest change in predicted wellness across its interquartile range? Are these the same predictor? What does your answer suggest about relying on p-values alone?
+
+**RESPONSE:**
+
+:::
+
+## Part VIII: Writing It Up
+
+:::{.callout-note}
+## Question 13
+
+Write a short paragraph (four to six sentences) that you could send to a wellness program director. Your paragraph should:
+
+1. Report one predictor's association with the wellness index, in units they would understand.
+2. Give one confidence interval or prediction interval, and say what it is used for.
+3. State one limitation of the data (for example, observational design or the bounded index).
+4. Avoid causal language.
+
+**RESPONSE:**
+
+:::
+
+<center>As always, reach out on Slack with questions.<br/>
+-- Dr. G</center>

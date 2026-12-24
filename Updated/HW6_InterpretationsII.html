@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.5.43">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Me, Scientist">
+<meta name="dcterms.date" content="2026-12-24">
+
+<title>Homework 6: Curved Associations and a Follow-Up Study</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="HW6_InterpretationsII_files/libs/clipboard/clipboard.min.js"></script>
+<script src="HW6_InterpretationsII_files/libs/quarto-html/quarto.js"></script>
+<script src="HW6_InterpretationsII_files/libs/quarto-html/popper.min.js"></script>
+<script src="HW6_InterpretationsII_files/libs/quarto-html/tippy.umd.min.js"></script>
+<script src="HW6_InterpretationsII_files/libs/quarto-html/anchor.min.js"></script>
+<link href="HW6_InterpretationsII_files/libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="HW6_InterpretationsII_files/libs/quarto-html/quarto-syntax-highlighting.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="HW6_InterpretationsII_files/libs/bootstrap/bootstrap.min.js"></script>
+<link href="HW6_InterpretationsII_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="HW6_InterpretationsII_files/libs/bootstrap/bootstrap.min.css" rel="stylesheet" id="quarto-bootstrap" data-mode="light">
+<script src="HW6_InterpretationsII_files/libs/kePrint-0.0.1/kePrint.js"></script>
+<link href="HW6_InterpretationsII_files/libs/lightable-0.0.1/lightable.css" rel="stylesheet">
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body>
+
+<div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
+<div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+  <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#part-i-the-approved-follow-up" id="toc-part-i-the-approved-follow-up" class="nav-link active" data-scroll-target="#part-i-the-approved-follow-up">Part I: The Approved Follow-Up</a></li>
+  <li><a href="#part-ii-setup" id="toc-part-ii-setup" class="nav-link" data-scroll-target="#part-ii-setup">Part II: Setup</a></li>
+  <li><a href="#part-iii-reading-the-full-model" id="toc-part-iii-reading-the-full-model" class="nav-link" data-scroll-target="#part-iii-reading-the-full-model">Part III: Reading the Full Model</a></li>
+  <li><a href="#part-iv-a-colleagues-proposal" id="toc-part-iv-a-colleagues-proposal" class="nav-link" data-scroll-target="#part-iv-a-colleagues-proposal">Part IV: A Colleague’s Proposal</a></li>
+  <li><a href="#part-v-a-nested-model-test-for-the-sleep-terms" id="toc-part-v-a-nested-model-test-for-the-sleep-terms" class="nav-link" data-scroll-target="#part-v-a-nested-model-test-for-the-sleep-terms">Part V: A Nested Model Test for the Sleep Terms</a></li>
+  <li><a href="#part-vi-the-shape-of-the-curve" id="toc-part-vi-the-shape-of-the-curve" class="nav-link" data-scroll-target="#part-vi-the-shape-of-the-curve">Part VI: The Shape of the Curve</a></li>
+  <li><a href="#part-vii-the-missing-value-flag" id="toc-part-vii-the-missing-value-flag" class="nav-link" data-scroll-target="#part-vii-the-missing-value-flag">Part VII: The Missing-Value Flag</a></li>
+  <li><a href="#part-viii-judgment-and-write-up" id="toc-part-viii-judgment-and-write-up" class="nav-link" data-scroll-target="#part-viii-judgment-and-write-up">Part VIII: Judgment and Write-Up</a></li>
+  </ul>
+</nav>
+</div>
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Homework 6: Curved Associations and a Follow-Up Study</h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>Me, Scientist </p>
+          </div>
+  </div>
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">December 24, 2026</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<p>In this homework you’ll work with the follow-up study that the research team was approved to run. The follow-up was approved with an updated model specification, and this assignment asks you to fit that specification, interpret it, and check a claim a colleague made about it.</p>
+<p><strong>A note on this data.</strong> This is a new sample, collected under the approved specification. You haven’t seen these data before. Fit the model exactly as specified below. Do not add or remove predictors, change the form of the sleep relationship, or drop observations based on what you see.</p>
+<p><strong>A note on language.</strong> The data are observational. Avoid causal language such as “causes,” “leads to,” or “improves.”</p>
+<section id="part-i-the-approved-follow-up" class="level2">
+<h2 class="anchored" data-anchor-id="part-i-the-approved-follow-up">Part I: The Approved Follow-Up</h2>
+<p>The original study found a curved association between sleep and mental wellness that the planned linear model missed (see Homework 4). The research team proposed a follow-up study with an updated specification that does three things:</p>
+<ol type="1">
+<li>Includes a squared sleep term, so the model can describe a curve.</li>
+<li>Includes the social-media predictor, with a flag for missing values.</li>
+<li>Uses a fresh sample, so the new model is tested on data that was not used to find the curve.</li>
+</ol>
+<p>The team’s justification for the missing-value flag is this: heavy social-media users may be embarrassed to report their true usage, so they skip the question or underreport. The team was given approval to collect data from new participants, but the study was necessarily smaller because of reduced time and depleted funding.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Question 1
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>The team’s justification for inclusion ofthe missing data flag mixes two different problems. Identify them. Which of these problems does a missing-value flag address, and which does it not? Explain why this matters for interpreting the flag’s coefficient.</p>
+<p><strong>RESPONSE:</strong></p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Question 2
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Under the three types of missingness (MCAR, MAR, MNAR), which type does the team’s justification describe? Would the complete-case strategy from Homework 5 be unbiased under that type? Explain briefly.</p>
+<p><strong>RESPONSE:</strong></p>
+</div>
+</div>
+</section>
+<section id="part-ii-setup" class="level2">
+<h2 class="anchored" data-anchor-id="part-ii-setup">Part II: Setup</h2>
+<div class="cell">
+<div class="cell-output cell-output-stdout">
+<pre><code>Rows: 180
+Columns: 8
+$ user_id                     &lt;chr&gt; "F001", "F002", "F003", "F004", "F005", "F…
+$ sleep_hours                 &lt;dbl&gt; 4.8, 5.0, 7.1, 6.1, 5.7, 9.0, 7.2, 5.8, 8.…
+$ stress_level_0_10           &lt;dbl&gt; 7, 1, 6, 5, 3, 4, 4, 10, 5, 0, 1, 5, 2, 0,…
+$ exercise_minutes_per_week   &lt;dbl&gt; 0, 264, 254, 168, 62, 213, 218, 219, 216, …
+$ age                         &lt;dbl&gt; 32, 35, 22, 31, 29, 53, 56, 28, 45, 22, 19…
+$ social_hours_per_week       &lt;dbl&gt; 8.6, 4.5, NA, 11.3, 11.4, 6.1, NA, NA, 13.…
+$ mental_wellness_index_0_100 &lt;dbl&gt; 49.8, 77.0, 72.6, 60.4, 61.5, 55.8, 62.5, …
+$ sleep_sq                    &lt;dbl&gt; 23.04, 25.00, 50.41, 37.21, 32.49, 81.00, …</code></pre>
+</div>
+<div class="cell-output-display">
+<table class="table caption-top table-sm table-striped small" data-quarto-postprocess="true">
+<thead>
+<tr class="header">
+<th style="text-align: right;" data-quarto-table-cell-role="th">n_rows</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">n_missing_social</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">180</td>
+<td style="text-align: right;">27</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+<p>The full specification includes the squared sleep term, the social-media predictor with a missing flag, and the other predictors from earlier homeworks.</p>
+</section>
+<section id="part-iii-reading-the-full-model" class="level2">
+<h2 class="anchored" data-anchor-id="part-iii-reading-the-full-model">Part III: Reading the Full Model</h2>
+<div class="cell">
+<div class="cell-output-display">
+<table class="table caption-top table-sm table-striped small" data-quarto-postprocess="true">
+<thead>
+<tr class="header">
+<th style="text-align: left;" data-quarto-table-cell-role="th">term</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">estimate</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">std.error</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">statistic</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">p.value</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">conf.low</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">conf.high</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">(Intercept)</td>
+<td style="text-align: right;">39.222</td>
+<td style="text-align: right;">15.926</td>
+<td style="text-align: right;">2.463</td>
+<td style="text-align: right;">0.015</td>
+<td style="text-align: right;">7.786</td>
+<td style="text-align: right;">70.658</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">sleep_hours</td>
+<td style="text-align: right;">8.389</td>
+<td style="text-align: right;">4.497</td>
+<td style="text-align: right;">1.866</td>
+<td style="text-align: right;">0.064</td>
+<td style="text-align: right;">-0.487</td>
+<td style="text-align: right;">17.265</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">sleep_sq</td>
+<td style="text-align: right;">-0.711</td>
+<td style="text-align: right;">0.311</td>
+<td style="text-align: right;">-2.283</td>
+<td style="text-align: right;">0.024</td>
+<td style="text-align: right;">-1.326</td>
+<td style="text-align: right;">-0.096</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">stress_level_0_10</td>
+<td style="text-align: right;">-1.473</td>
+<td style="text-align: right;">0.217</td>
+<td style="text-align: right;">-6.792</td>
+<td style="text-align: right;">0.000</td>
+<td style="text-align: right;">-1.900</td>
+<td style="text-align: right;">-1.045</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">exercise_minutes_per_week</td>
+<td style="text-align: right;">0.042</td>
+<td style="text-align: right;">0.007</td>
+<td style="text-align: right;">5.741</td>
+<td style="text-align: right;">0.000</td>
+<td style="text-align: right;">0.027</td>
+<td style="text-align: right;">0.056</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">age</td>
+<td style="text-align: right;">-0.066</td>
+<td style="text-align: right;">0.058</td>
+<td style="text-align: right;">-1.143</td>
+<td style="text-align: right;">0.255</td>
+<td style="text-align: right;">-0.179</td>
+<td style="text-align: right;">0.048</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">social_hours_per_week</td>
+<td style="text-align: right;">-0.385</td>
+<td style="text-align: right;">0.163</td>
+<td style="text-align: right;">-2.368</td>
+<td style="text-align: right;">0.019</td>
+<td style="text-align: right;">-0.706</td>
+<td style="text-align: right;">-0.064</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">na_ind_social_hours_per_week</td>
+<td style="text-align: right;">-2.030</td>
+<td style="text-align: right;">1.875</td>
+<td style="text-align: right;">-1.083</td>
+<td style="text-align: right;">0.281</td>
+<td style="text-align: right;">-5.731</td>
+<td style="text-align: right;">1.671</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Question 3
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Interpret the coefficient on <code>sleep_sq</code>. What does its sign tell you about the shape of the relationship between sleep and the wellness index? Does this match your expectation about the relationship?</p>
+<p><strong>RESPONSE:</strong></p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Question 4
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Look at the <code>sleep_hours</code> row (the linear term). Is its p-value below 0.05? Based only on that p-value, would you conclude that sleep has no linear effect? Explain.</p>
+<p><strong>RESPONSE:</strong></p>
+</div>
+</div>
+</section>
+<section id="part-iv-a-colleagues-proposal" class="level2">
+<h2 class="anchored" data-anchor-id="part-iv-a-colleagues-proposal">Part IV: A Colleague’s Proposal</h2>
+<p>A colleague reviewing the output writes:</p>
+<blockquote class="blockquote">
+<p>“The linear sleep term isn’t significant, so we should drop it and keep only the squared term. The curve is what matters, and the linear term is just noise. Let’s refit with <code>sleep_sq</code> alone.”</p>
+</blockquote>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Question 5
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Identify the mistake or mistakes in the colleague’s reasoning. Address at least two of these: (a) what the squared term means when the linear term is removed, (b) what a non-significant p-value does and doesn’t tell us when the two sleep terms are highly correlated, and (c) what a sound alternative would be. Refer to the correlation between <code>sleep_hours</code> and <code>sleep_sq</code> in your answer.</p>
+<p><strong>RESPONSE:</strong></p>
+</div>
+</div>
+<div class="cell">
+<div class="cell-output-display">
+<table class="table caption-top table-sm table-striped small" data-quarto-postprocess="true">
+<thead>
+<tr class="header">
+<th style="text-align: right;" data-quarto-table-cell-role="th">correlation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">0.996</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+</section>
+<section id="part-v-a-nested-model-test-for-the-sleep-terms" class="level2">
+<h2 class="anchored" data-anchor-id="part-v-a-nested-model-test-for-the-sleep-terms">Part V: A Nested Model Test for the Sleep Terms</h2>
+<p>A joint test asks whether the two sleep terms together improve the model. We compare the full model to the model with no sleep terms. Such a test is generally referred to as a <em>nested model test</em>.</p>
+<div class="cell">
+<div class="cell-output-display">
+<table class="table caption-top table-sm table-striped small" data-quarto-postprocess="true">
+<thead>
+<tr class="header">
+<th style="text-align: left;" data-quarto-table-cell-role="th">term</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">df.residual</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">rss</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">df</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">sumsq</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">statistic</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">p.value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">..y ~ stress_level_0_10 + exercise_minutes_per_week + age + social_hours_per_week + na_ind_social_hours_per_week</td>
+<td style="text-align: right;">174</td>
+<td style="text-align: right;">15320.12</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">NA</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">..y ~ sleep_hours + sleep_sq + stress_level_0_10 + exercise_minutes_per_week + age + social_hours_per_week + na_ind_social_hours_per_week</td>
+<td style="text-align: right;">172</td>
+<td style="text-align: right;">13359.81</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1960.312</td>
+<td style="text-align: right;">12.619</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Question 6
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Report the F-statistic and p-value from the joint test. What does this test answer that the individual p-values in Part III do not? Why is it the right test to decide whether sleep belongs in the model at all?</p>
+<p><strong>RESPONSE:</strong></p>
+</div>
+</div>
+</section>
+<section id="part-vi-the-shape-of-the-curve" class="level2">
+<h2 class="anchored" data-anchor-id="part-vi-the-shape-of-the-curve">Part VI: The Shape of the Curve</h2>
+<p>A quadratic curve has a peak (or trough) at a turning point (its vertex). For a model with terms <span class="math inline">\(b_1 \cdot \text{sleep} + b_2 \cdot \text{sleep}^2\)</span>, the turning point is at <span class="math inline">\(-b_1 / (2 b_2)\)</span>.</p>
+<div class="cell">
+<div class="cell-output cell-output-stdout">
+<pre><code>sleep_hours 
+   5.899536 </code></pre>
+</div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="HW6_InterpretationsII_files/figure-html/unnamed-chunk-6-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Question 7
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Using the turning point you computed, describe the shape of the predicted curve in one or two sentences. At what level of sleep does the predicted index peak, and how wide is the confidence band there compared with at the ends of the sleep range?</p>
+<p><strong>RESPONSE:</strong></p>
+</div>
+</div>
+</section>
+<section id="part-vii-the-missing-value-flag" class="level2">
+<h2 class="anchored" data-anchor-id="part-vii-the-missing-value-flag">Part VII: The Missing-Value Flag</h2>
+<div class="cell">
+<div class="cell-output-display">
+<table class="table caption-top table-sm table-striped small" data-quarto-postprocess="true">
+<thead>
+<tr class="header">
+<th style="text-align: left;" data-quarto-table-cell-role="th">term</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">estimate</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">std.error</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">statistic</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">p.value</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">conf.low</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">conf.high</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">social_hours_per_week</td>
+<td style="text-align: right;">-0.385</td>
+<td style="text-align: right;">0.163</td>
+<td style="text-align: right;">-2.368</td>
+<td style="text-align: right;">0.019</td>
+<td style="text-align: right;">-0.706</td>
+<td style="text-align: right;">-0.064</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">na_ind_social_hours_per_week</td>
+<td style="text-align: right;">-2.030</td>
+<td style="text-align: right;">1.875</td>
+<td style="text-align: right;">-1.083</td>
+<td style="text-align: right;">0.281</td>
+<td style="text-align: right;">-5.731</td>
+<td style="text-align: right;">1.671</td>
+</tr>
+</tbody>
+</table>
+
+
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Question 8
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Interpret the coefficient on the missing-value flag in one sentence. If the flag is significant, does that tell us that people who skip the question are different, or that the social-media measurement is wrong for them? Which of the two problems from Question 1 could the flag capture, and which could it not?</p>
+<p><strong>RESPONSE:</strong></p>
+</div>
+</div>
+</section>
+<section id="part-viii-judgment-and-write-up" class="level2">
+<h2 class="anchored" data-anchor-id="part-viii-judgment-and-write-up">Part VIII: Judgment and Write-Up</h2>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Question 9
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Write a short paragraph (four to six sentences) for the research team describing what the follow-up study shows about the sleep relationship. Your paragraph should:</p>
+<ol type="1">
+<li>Describe the curved association in plain language, including where the predicted index peaks.</li>
+<li>Explain what the joint test showed, and why you kept both sleep terms.</li>
+<li>Say what the follow-up study can and cannot settle about the social-media measurement.</li>
+<li>Avoid causal language.</li>
+</ol>
+<p><strong>RESPONSE:</strong></p>
+</div>
+</div>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Question 10
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Compare this assignment to Homework 4. In Homework 4, you found a curve in the original data and recommended a follow-up study. What does this follow-up contribute that the original data couldn’t? Why was the follow-up study’s specification written down before its data were collected?</p>
+<p><strong>RESPONSE:</strong></p>
+</div>
+</div>
+<center>
+As always, reach out on Slack with questions.<br> – Dr.&nbsp;G
+</center>
+</section>
+
+</main>
+<!-- /main column -->
+<script id="quarto-html-after-body" type="application/javascript">
+window.document.addEventListener("DOMContentLoaded", function (event) {
+  const toggleBodyColorMode = (bsSheetEl) => {
+    const mode = bsSheetEl.getAttribute("data-mode");
+    const bodyEl = window.document.querySelector("body");
+    if (mode === "dark") {
+      bodyEl.classList.add("quarto-dark");
+      bodyEl.classList.remove("quarto-light");
+    } else {
+      bodyEl.classList.add("quarto-light");
+      bodyEl.classList.remove("quarto-dark");
+    }
+  }
+  const toggleBodyColorPrimary = () => {
+    const bsSheetEl = window.document.querySelector("link#quarto-bootstrap");
+    if (bsSheetEl) {
+      toggleBodyColorMode(bsSheetEl);
+    }
+  }
+  toggleBodyColorPrimary();  
+  const icon = "";
+  const anchorJS = new window.AnchorJS();
+  anchorJS.options = {
+    placement: 'right',
+    icon: icon
+  };
+  anchorJS.add('.anchored');
+  const isCodeAnnotation = (el) => {
+    for (const clz of el.classList) {
+      if (clz.startsWith('code-annotation-')) {                     
+        return true;
+      }
+    }
+    return false;
+  }
+  const onCopySuccess = function(e) {
+    // button target
+    const button = e.trigger;
+    // don't keep focus
+    button.blur();
+    // flash "checked"
+    button.classList.add('code-copy-button-checked');
+    var currentTitle = button.getAttribute("title");
+    button.setAttribute("title", "Copied!");
+    let tooltip;
+    if (window.bootstrap) {
+      button.setAttribute("data-bs-toggle", "tooltip");
+      button.setAttribute("data-bs-placement", "left");
+      button.setAttribute("data-bs-title", "Copied!");
+      tooltip = new bootstrap.Tooltip(button, 
+        { trigger: "manual", 
+          customClass: "code-copy-button-tooltip",
+          offset: [0, -8]});
+      tooltip.show();    
+    }
+    setTimeout(function() {
+      if (tooltip) {
+        tooltip.hide();
+        button.removeAttribute("data-bs-title");
+        button.removeAttribute("data-bs-toggle");
+        button.removeAttribute("data-bs-placement");
+      }
+      button.setAttribute("title", currentTitle);
+      button.classList.remove('code-copy-button-checked');
+    }, 1000);
+    // clear code selection
+    e.clearSelection();
+  }
+  const getTextToCopy = function(trigger) {
+      const codeEl = trigger.previousElementSibling.cloneNode(true);
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+  }
+  const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+    text: getTextToCopy
+  });
+  clipboard.on('success', onCopySuccess);
+  if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+    // For code content inside modals, clipBoardJS needs to be initialized with a container option
+    // TODO: Check when it could be a function (https://github.com/zenorocha/clipboard.js/issues/860)
+    const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+      text: getTextToCopy,
+      container: window.document.getElementById('quarto-embedded-source-code-modal')
+    });
+    clipboardModal.on('success', onCopySuccess);
+  }
+    var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+    var mailtoRegex = new RegExp(/^mailto:/);
+      var filterRegex = new RegExp('/' + window.location.host + '/');
+    var isInternal = (href) => {
+        return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+    }
+    // Inspect non-navigation links and adorn them if external
+ 	var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+    for (var i=0; i<links.length; i++) {
+      const link = links[i];
+      if (!isInternal(link.href)) {
+        // undo the damage that might have been done by quarto-nav.js in the case of
+        // links that we want to consider external
+        if (link.dataset.originalHref !== undefined) {
+          link.href = link.dataset.originalHref;
+        }
+      }
+    }
+  function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+    const config = {
+      allowHTML: true,
+      maxWidth: 500,
+      delay: 100,
+      arrow: false,
+      appendTo: function(el) {
+          return el.parentElement;
+      },
+      interactive: true,
+      interactiveBorder: 10,
+      theme: 'quarto',
+      placement: 'bottom-start',
+    };
+    if (contentFn) {
+      config.content = contentFn;
+    }
+    if (onTriggerFn) {
+      config.onTrigger = onTriggerFn;
+    }
+    if (onUntriggerFn) {
+      config.onUntrigger = onUntriggerFn;
+    }
+    window.tippy(el, config); 
+  }
+  const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+  for (var i=0; i<noterefs.length; i++) {
+    const ref = noterefs[i];
+    tippyHover(ref, function() {
+      // use id or data attribute instead here
+      let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+      try { href = new URL(href).hash; } catch {}
+      const id = href.replace(/^#\/?/, "");
+      const note = window.document.getElementById(id);
+      if (note) {
+        return note.innerHTML;
+      } else {
+        return "";
+      }
+    });
+  }
+  const xrefs = window.document.querySelectorAll('a.quarto-xref');
+  const processXRef = (id, note) => {
+    // Strip column container classes
+    const stripColumnClz = (el) => {
+      el.classList.remove("page-full", "page-columns");
+      if (el.children) {
+        for (const child of el.children) {
+          stripColumnClz(child);
+        }
+      }
+    }
+    stripColumnClz(note)
+    if (id === null || id.startsWith('sec-')) {
+      // Special case sections, only their first couple elements
+      const container = document.createElement("div");
+      if (note.children && note.children.length > 2) {
+        container.appendChild(note.children[0].cloneNode(true));
+        for (let i = 1; i < note.children.length; i++) {
+          const child = note.children[i];
+          if (child.tagName === "P" && child.innerText === "") {
+            continue;
+          } else {
+            container.appendChild(child.cloneNode(true));
+            break;
+          }
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(container);
+        }
+        return container.innerHTML
+      } else {
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        return note.innerHTML;
+      }
+    } else {
+      // Remove any anchor links if they are present
+      const anchorLink = note.querySelector('a.anchorjs-link');
+      if (anchorLink) {
+        anchorLink.remove();
+      }
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(note);
+      }
+      // TODO in 1.5, we should make sure this works without a callout special case
+      if (note.classList.contains("callout")) {
+        return note.outerHTML;
+      } else {
+        return note.innerHTML;
+      }
+    }
+  }
+  for (var i=0; i<xrefs.length; i++) {
+    const xref = xrefs[i];
+    tippyHover(xref, undefined, function(instance) {
+      instance.disable();
+      let url = xref.getAttribute('href');
+      let hash = undefined; 
+      if (url.startsWith('#')) {
+        hash = url;
+      } else {
+        try { hash = new URL(url).hash; } catch {}
+      }
+      if (hash) {
+        const id = hash.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note !== null) {
+          try {
+            const html = processXRef(id, note.cloneNode(true));
+            instance.setContent(html);
+          } finally {
+            instance.enable();
+            instance.show();
+          }
+        } else {
+          // See if we can fetch this
+          fetch(url.split('#')[0])
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.getElementById(id);
+            if (note !== null) {
+              const html = processXRef(id, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      } else {
+        // See if we can fetch a full url (with no hash to target)
+        // This is a special case and we should probably do some content thinning / targeting
+        fetch(url)
+        .then(res => res.text())
+        .then(html => {
+          const parser = new DOMParser();
+          const htmlDoc = parser.parseFromString(html, "text/html");
+          const note = htmlDoc.querySelector('main.content');
+          if (note !== null) {
+            // This should only happen for chapter cross references
+            // (since there is no id in the URL)
+            // remove the first header
+            if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+              note.children[0].remove();
+            }
+            const html = processXRef(null, note);
+            instance.setContent(html);
+          } 
+        }).finally(() => {
+          instance.enable();
+          instance.show();
+        });
+      }
+    }, function(instance) {
+    });
+  }
+      let selectedAnnoteEl;
+      const selectorForAnnotation = ( cell, annotation) => {
+        let cellAttr = 'data-code-cell="' + cell + '"';
+        let lineAttr = 'data-code-annotation="' +  annotation + '"';
+        const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+        return selector;
+      }
+      const selectCodeLines = (annoteEl) => {
+        const doc = window.document;
+        const targetCell = annoteEl.getAttribute("data-target-cell");
+        const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+        const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+        const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+        const lineIds = lines.map((line) => {
+          return targetCell + "-" + line;
+        })
+        let top = null;
+        let height = null;
+        let parent = null;
+        if (lineIds.length > 0) {
+            //compute the position of the single el (top and bottom and make a div)
+            const el = window.document.getElementById(lineIds[0]);
+            top = el.offsetTop;
+            height = el.offsetHeight;
+            parent = el.parentElement.parentElement;
+          if (lineIds.length > 1) {
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+            height = bottom - top;
+          }
+          if (top !== null && height !== null && parent !== null) {
+            // cook up a div (if necessary) and position it 
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            div.style.top = top - 2 + "px";
+            div.style.height = height + 4 + "px";
+            div.style.left = 0;
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            gutterDiv.style.top = top - 2 + "px";
+            gutterDiv.style.height = height + 4 + "px";
+          }
+          selectedAnnoteEl = annoteEl;
+        }
+      };
+      const unselectCodeLines = () => {
+        const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+        elementsIds.forEach((elId) => {
+          const div = window.document.getElementById(elId);
+          if (div) {
+            div.remove();
+          }
+        });
+        selectedAnnoteEl = undefined;
+      };
+        // Handle positioning of the toggle
+    window.addEventListener(
+      "resize",
+      throttle(() => {
+        elRect = undefined;
+        if (selectedAnnoteEl) {
+          selectCodeLines(selectedAnnoteEl);
+        }
+      }, 10)
+    );
+    function throttle(fn, ms) {
+    let throttle = false;
+    let timer;
+      return (...args) => {
+        if(!throttle) { // first call gets through
+            fn.apply(this, args);
+            throttle = true;
+        } else { // all the others get throttled
+            if(timer) clearTimeout(timer); // cancel #2
+            timer = setTimeout(() => {
+              fn.apply(this, args);
+              timer = throttle = false;
+            }, ms);
+        }
+      };
+    }
+      // Attach click handler to the DT
+      const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+      for (const annoteDlNode of annoteDls) {
+        annoteDlNode.addEventListener('click', (event) => {
+          const clickedEl = event.target;
+          if (clickedEl !== selectedAnnoteEl) {
+            unselectCodeLines();
+            const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+            if (activeEl) {
+              activeEl.classList.remove('code-annotation-active');
+            }
+            selectCodeLines(clickedEl);
+            clickedEl.classList.add('code-annotation-active');
+          } else {
+            // Unselect the line
+            unselectCodeLines();
+            clickedEl.classList.remove('code-annotation-active');
+          }
+        });
+      }
+  const findCites = (el) => {
+    const parentEl = el.parentElement;
+    if (parentEl) {
+      const cites = parentEl.dataset.cites;
+      if (cites) {
+        return {
+          el,
+          cites: cites.split(' ')
+        };
+      } else {
+        return findCites(el.parentElement)
+      }
+    } else {
+      return undefined;
+    }
+  };
+  var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+  for (var i=0; i<bibliorefs.length; i++) {
+    const ref = bibliorefs[i];
+    const citeInfo = findCites(ref);
+    if (citeInfo) {
+      tippyHover(citeInfo.el, function() {
+        var popup = window.document.createElement('div');
+        citeInfo.cites.forEach(function(cite) {
+          var citeDiv = window.document.createElement('div');
+          citeDiv.classList.add('hanging-indent');
+          citeDiv.classList.add('csl-entry');
+          var biblioDiv = window.document.getElementById('ref-' + cite);
+          if (biblioDiv) {
+            citeDiv.innerHTML = biblioDiv.innerHTML;
+          }
+          popup.appendChild(citeDiv);
+        });
+        return popup.innerHTML;
+      });
+    }
+  }
+});
+</script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>
